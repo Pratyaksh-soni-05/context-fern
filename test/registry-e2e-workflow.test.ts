@@ -7,6 +7,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   CLI_BINARY_NAME,
+  CLI_NAME,
   CONFIG_DIR,
   ENV_PREFIX,
   NPM_PACKAGE,
@@ -213,8 +214,9 @@ test("the names the script and the workflow hard-code equal brand.ts", () => {
   expect(script).toContain(`"${CLI_BINARY_NAME} statusline"`);
   expect(script).toContain(`join(project, "${CONFIG_DIR}")`);
   expect(script).toContain(`join(fernHome, "${CONFIG_DIR}")`);
-  expect(script).toContain(`${ENV_PREFIX}HOME`);
-  expect(script).toContain(`${ENV_PREFIX}E2E_KEEP`);
+  expect(code(script)).toContain(`${ENV_PREFIX}HOME`);
+  expect(code(script)).toContain(`${ENV_PREFIX}E2E_KEEP`);
+  expect(code(script)).toContain(`["${CLI_BINARY_NAME}", "${CLI_NAME}"]`);
   expect(script).toContain(`/^${ENV_PREFIX}|`);
   expect(script).toContain(`@${NPM_PACKAGE}/${D}{t[k]}`);
   // the platform packages: the script's table is the packer's target list
