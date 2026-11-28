@@ -5,6 +5,13 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import {
+  CLI_BINARY_NAME,
+  CONFIG_DIR,
+  ENV_PREFIX,
+  NPM_PACKAGE,
+  PYPI_PACKAGE,
+} from "../packages/core/src/brand";
 
 const read = (f: string) =>
   readFileSync(join(import.meta.dir, "../.github/workflows", f), "utf-8");
@@ -167,4 +174,60 @@ test("the script that runs on the runner is dependency-free and publishes nothin
     expect(code).not.toContain(bad);
   // the input is checked before it is used
   expect(script).toContain("A-Za-z0-9");
+});
+
+// The script stays on Node built-ins, so it cannot import brand.ts and writes
+// the names out. This is the one place that proves they still agree with it.
+test("the names the script and the workflow hard-code equal brand.ts", () => {
+  const readSrc = (p: string) =>
+    readFileSync(join(import.meta.dir, "..", p), "utf-8");
+  const script = readSrc("scripts/registry-e2e.ts");
+  const pack = readSrc("scripts/pack-npm.ts");
+  const code = (t: string) =>
+    t
+      .split("\n")
+      .filter((l) => !l.trim().startsWith("//") && !l.trim().startsWith("#"))
+      .join("\n");
+  const names = (t: string) =>
+    new Set(
+      [...code(t).matchAll(/@?context-fern(?:-[a-z]+)?\b/g)].map((m) => m[0]),
+    );
+  // every spelling of the product name the files use is one brand.ts defines
+  const known = new Set([
+    NPM_PACKAGE,
+    `${NPM_PACKAGE}-model`,
+    `@${NPM_PACKAGE}`,
+    CLI_BINARY_NAME,
+    PYPI_PACKAGE,
+    `${PYPI_PACKAGE}-model`,
+    // the backup file uninstall leaves next to settings.json
+    `${NPM_PACKAGE}-uninstall`,
+  ]);
+  for (const t of [script, yml])
+    for (const n of names(t)) expect(known.has(n)).toBe(true);
+  // and the ones that matter are really used
+  expect(names(script).has(NPM_PACKAGE)).toBe(true);
+  expect(names(script).has(`@${NPM_PACKAGE}`)).toBe(true);
+  expect(names(yml).has(`${PYPI_PACKAGE}-model`)).toBe(true);
+  // the status line command, the config directory and the variable prefix
+  expect(script).toContain(`"${CLI_BINARY_NAME} statusline"`);
+  expect(script).toContain(`join(project, "${CONFIG_DIR}")`);
+  expect(script).toContain(`join(fernHome, "${CONFIG_DIR}")`);
+  expect(script).toContain(`${ENV_PREFIX}HOME`);
+  expect(script).toContain(`${ENV_PREFIX}E2E_KEEP`);
+  expect(script).toContain(`/^${ENV_PREFIX}|`);
+  expect(script).toContain(`@${NPM_PACKAGE}/${D}{t[k]}`);
+  // the platform packages: the script's table is the packer's target list
+  const keys = (block: string | undefined, re: RegExp) =>
+    [...(block ?? "").matchAll(re)].map((m) => m[1]).sort();
+  const packTargets = keys(
+    /const TARGETS[^{]*\{([\s\S]*?)\n\};/.exec(pack)?.[1],
+    /^ {2}"([a-z0-9-]+)":/gm,
+  );
+  const scriptTargets = keys(
+    /const t: Record<string, string> = \{([\s\S]*?)\};/.exec(script)?.[1],
+    /: "([a-z0-9-]+)"/g,
+  );
+  expect(packTargets.length).toBe(4);
+  expect(scriptTargets).toEqual(packTargets);
 });
