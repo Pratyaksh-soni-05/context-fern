@@ -57,6 +57,17 @@ test("a shipped binary writes `context-fern statusline`: no Bun, no repository p
   expect(statuslineCommand("/usr/local/bin/bun")).toContain("statusline.ts");
 });
 
+test("a Windows install path with backslashes, which is what process.execPath is there, writes the shipped command", () => {
+  expect(
+    statuslineCommand(
+      "C:\\Users\\a\\AppData\\Local\\context-fern\\bin\\context-fern.exe",
+    ),
+  ).toBe("context-fern statusline");
+  expect(statuslineCommand("C:\\Users\\a\\.bun\\bin\\bun.exe")).toContain(
+    "statusline.ts",
+  );
+});
+
 test("the command an install records is classified, and so are the old forms and a stranger's", () => {
   expect(classifyStatuslineCommand("context-fern statusline")).toBe("current");
   expect(
