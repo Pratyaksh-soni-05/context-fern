@@ -56,6 +56,15 @@ jobs:
         env:
           SPEC: ${{ inputs.spec }}
         run: bun scripts/registry-e2e.ts --spec "$SPEC" --add-to-path
+      # macOS starts zsh, not bash, by default: init writes ~/.zshrc for it.
+      # fish and other shells are not covered here (init prints the command
+      # instead of editing a file).
+      - name: the same again with zsh as the login shell (macOS)
+        if: ${{ runner.os == 'macOS' }}
+        shell: bash
+        env:
+          SPEC: ${{ inputs.spec }}
+        run: bun scripts/registry-e2e.ts --spec "$SPEC" --add-to-path --shell /bin/zsh
 
   # TestPyPI only ever holds release candidates, so this job runs for the rc
   # tag or an exact rc version and is skipped for `next` and stable versions.

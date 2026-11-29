@@ -134,7 +134,7 @@ test("the input reaches a script only through the environment, never the shell t
     }
     expect(block).not.toContain(`${D}{{`);
   }
-  expect(runBlocks).toBe(2);
+  expect(runBlocks).toBe(3);
 });
 
 test("the npm job covers all four launch platforms and the TestPyPI job covers Linux and Windows", () => {
@@ -151,6 +151,7 @@ test("the npm job covers all four launch platforms and the TestPyPI job covers L
   ])
     expect(npm).toContain(os);
   expect(npm).toContain("scripts/registry-e2e.ts");
+  expect(npm).toContain("--shell /bin/zsh");
   const pypi = jobs.slice(jobs.indexOf("\n  testpypi:"));
   expect(pypi).toContain("os: [ubuntu-24.04, windows-latest]");
   expect(pypi).toContain("https://test.pypi.org/simple/");

@@ -49,6 +49,12 @@ function flag(name: string): string | undefined {
 }
 const spec = flag("spec") ?? "rc";
 const addToPath = process.argv.includes("--add-to-path");
+// the shell init sees, to exercise its rc-file choice (macOS: /bin/zsh)
+const shellArg = flag("shell");
+if (shellArg !== undefined && !/^[/A-Za-z0-9._-]+$/.test(shellArg))
+  throw new Error(
+    `--shell is a path such as /bin/zsh, not ${JSON.stringify(shellArg)}`,
+  );
 // a dist-tag or a version: letters, digits, dots and dashes only
 if (!/^[A-Za-z0-9][A-Za-z0-9.-]*$/.test(spec))
   throw new Error(
@@ -92,6 +98,7 @@ const env: Record<string, string> = {
   ZDOTDIR: userHome,
   CLAUDE_CONFIG_DIR: join(userHome, ".claude"),
   FERN_HOME: fernHome,
+  ...(shellArg ? { SHELL: shellArg } : {}),
 };
 
 interface Result {
@@ -273,6 +280,14 @@ if (printed !== version)
 step("init in a scratch profile");
 run("git", ["init", "-q"], { cwd: project });
 const pathBefore = registryPath();
+const RC_FILES = [".bashrc", ".bash_profile", ".zshrc", ".profile"];
+// what each shell startup file held before init: absent, or its exact text
+const rcBefore = new Map<string, string | null>(
+  RC_FILES.map((rc) => {
+    const f = join(userHome, rc);
+    return [rc, existsSync(f) ? readFileSync(f, "utf-8") : null];
+  }),
+);
 const initArgs = [
   "init",
   "--yes",
@@ -296,9 +311,11 @@ if (addToPath) {
       : join(userHome, ".local"),
     "bin",
   );
+  if (WIN) console.log(`PATH evidence: before init   ${pathBefore}`);
+  if (WIN) console.log(`PATH evidence: after init    ${registryPath()}`);
   const named = WIN
     ? registryPath() !== pathBefore
-    : [".bashrc", ".bash_profile", ".zshrc", ".profile"].some((rc) => {
+    : RC_FILES.some((rc) => {
         const f = join(userHome, rc);
         return existsSync(f) && readFileSync(f, "utf-8").includes(binDir);
       });
@@ -408,6 +425,24 @@ for (const f of infos) {
 if (infos.length === 0)
   fail("no daemon.json after the hook run: the daemon was never started");
 else if (daemonPid === 0) fail("daemon.json has no readable pid");
+// Exactly one daemon may be running, and it is the one daemon.json names. Two
+// daemons started at once (a SessionStart hook and `new`) used to leave one of
+// them running with no record.
+const daemonLines = leftoverProcesses().filter((l) =>
+  l.includes("--internal-daemon"),
+);
+console.log(
+  `daemon.json names pid ${daemonPid}; daemon processes before stop (${daemonLines.length}):`,
+);
+for (const l of daemonLines) console.log(`  ${l}`);
+if (daemonLines.length !== 1)
+  fail(
+    `${daemonLines.length} daemon processes are running after the hooks, expected exactly 1`,
+  );
+else if (!daemonLines[0]?.startsWith(`${daemonPid} `))
+  fail(
+    `the one running daemon is not the pid daemon.json names (${daemonPid})`,
+  );
 const stop = run(installed, ["daemon", "stop"], { cwd: project });
 console.log(stop.stdout.trim());
 if (stop.status !== 0 || !/daemon stopped/.test(stop.stdout))
@@ -465,16 +500,56 @@ if (
   readFileSync(settings, "utf-8").includes("statusLine")
 )
   fail("uninstall left the statusLine entry in settings.json");
+// Uninstall removes its own entry and the separator that came with it, so a
+// user PATH that ended in ";" before init may end without one after. Only a
+// trailing separator is ignored; every entry and its order must be the same.
+const withoutTrailingSeparator = (p: string | undefined) =>
+  (p ?? "").replace(/;$/, "");
+const rcAllowed = new Set<string>();
 if (WIN) {
-  if (registryPath() !== pathBefore)
+  console.log(`PATH evidence: after uninstall ${registryPath()}`);
+  if (
+    withoutTrailingSeparator(registryPath()) !==
+    withoutTrailingSeparator(pathBefore)
+  )
     fail(
       `the Windows user PATH changed: before ${pathBefore}, after ${registryPath()}`,
     );
 } else {
-  for (const rc of [".bashrc", ".bash_profile", ".zshrc", ".profile"]) {
+  for (const rc of RC_FILES) {
     const f = join(userHome, rc);
-    if (existsSync(f) && readFileSync(f, "utf-8").includes(join(prefix, "bin")))
+    const before = rcBefore.get(rc);
+    const now = existsSync(f) ? readFileSync(f, "utf-8") : null;
+    console.log(
+      `rc evidence: ${rc} before init ${before === null ? "absent" : `${before?.length} bytes`}, after uninstall ${now === null ? "absent" : `${now.length} bytes`}`,
+    );
+    if (now?.includes(join(prefix, "bin")))
       fail(`${rc} still names ${join(prefix, "bin")}`);
+    if (before === null && now !== null) {
+      // init created this file only to hold its PATH block; once the block is
+      // removed it is an empty file, which is not an install file
+      if (now === "") rcAllowed.add(f);
+      else
+        fail(`${rc} did not exist before init and holds text after uninstall`);
+    }
+    if (before !== null && now !== before)
+      fail(`${rc} is not what it was before init`);
+  }
+  // The copy uninstall keeps of a file it edited ("a copy is at ...bak") is
+  // reported by uninstall itself; it must hold the PATH block it removed.
+  for (const f of [...files(userHome), ...files(fernHome)]) {
+    if (
+      !basename(f).includes(".context-fern-uninstall-") ||
+      !f.endsWith(".bak")
+    )
+      continue;
+    if (basename(f).startsWith("settings.json")) continue; // handled by notOurs
+    if (readFileSync(f, "utf-8").includes(join(prefix, "bin")))
+      rcAllowed.add(f);
+    else
+      fail(
+        `${f} is a backup that does not hold the PATH block uninstall removed`,
+      );
   }
 }
 // What is left is listed for the log. The npm cache, PowerShell's startup data
@@ -492,7 +567,7 @@ const notOurs = (f: string) =>
   ) ||
   f.startsWith(join(userHome, ".claude"));
 const left = [...files(userHome), ...files(fernHome)].filter(
-  (f) => !notOurs(f),
+  (f) => !notOurs(f) && !rcAllowed.has(f),
 );
 console.log(
   `files left under the scratch profile after uninstall: ${left.length}`,
