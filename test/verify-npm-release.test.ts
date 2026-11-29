@@ -161,7 +161,7 @@ test("the names verify-npm-release.ts hard-codes equal brand.ts and the packer's
     .map((m) => m[1])
     .sort();
   expect(packTargets.length).toBe(4);
-  expect([...v.PLATFORM_PACKAGES].sort()).toEqual(
+  expect([...(v.PLATFORM_PACKAGES as readonly string[])].sort()).toEqual(
     packTargets.map((t) => `@${NPM_PACKAGE}/${t}`),
   );
   // the platform each runner maps to is one of those packages
