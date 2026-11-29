@@ -504,7 +504,7 @@ if (
 // user PATH that ended in ";" before init may end without one after. Only a
 // trailing separator is ignored; every entry and its order must be the same.
 const withoutTrailingSeparator = (p: string | undefined) =>
-  (p ?? "").replace(/;+$/, "");
+  (p ?? "").replace(/;$/, "");
 const rcAllowed = new Set<string>();
 if (WIN) {
   console.log(`PATH evidence: after uninstall ${registryPath()}`);
@@ -528,7 +528,7 @@ if (WIN) {
     if (before === null && now !== null) {
       // init created this file only to hold its PATH block; once the block is
       // removed it is an empty file, which is not an install file
-      if (now.trim() === "") rcAllowed.add(f);
+      if (now === "") rcAllowed.add(f);
       else
         fail(`${rc} did not exist before init and holds text after uninstall`);
     }
