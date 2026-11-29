@@ -47,7 +47,11 @@ export type { PromptResult, Suggestion } from "./prompt-handler";
 export { DaemonError } from "./prompt-util";
 export { SESSION_COOKIE_NAME } from "./protocol";
 export type { DaemonHandle, StartDaemonOptions } from "./server";
-export { startDaemon, TOKEN_HEADER } from "./server";
+export {
+  DaemonAlreadyRunning,
+  startDaemon,
+  TOKEN_HEADER,
+} from "./server";
 export {
   TimeoutRetryLlmClient,
   type TimeoutRetryLlmClientOptions,

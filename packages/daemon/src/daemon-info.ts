@@ -34,8 +34,13 @@ function fernHomeDir(): string {
   return process.env[`${ENV_PREFIX}HOME`] || homedir();
 }
 
+/** The directory daemon.json and daemon.lock live in. */
+export function daemonInfoDir(homeDir: string = fernHomeDir()): string {
+  return join(homeDir, CONFIG_DIR);
+}
+
 export function daemonInfoPath(homeDir: string = fernHomeDir()): string {
-  return join(homeDir, CONFIG_DIR, "daemon.json");
+  return join(daemonInfoDir(homeDir), "daemon.json");
 }
 
 export async function readDaemonInfo(
@@ -75,4 +80,13 @@ export async function deleteDaemonInfo(
   homeDir: string = fernHomeDir(),
 ): Promise<void> {
   await rm(daemonInfoPath(homeDir), { force: true });
+}
+
+/** Removes daemon.json only if it names `pid`: a daemon never deletes the record of another one. */
+export async function deleteDaemonInfoIfOwner(
+  pid: number,
+  homeDir: string = fernHomeDir(),
+): Promise<void> {
+  const info = await readDaemonInfo(homeDir);
+  if (info && info.pid === pid) await deleteDaemonInfo(homeDir);
 }

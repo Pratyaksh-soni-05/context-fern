@@ -8,13 +8,18 @@
 // automatically, guarded by `import.meta.main`).
 
 import { basename } from "node:path";
-import type { Embedder } from "@context-fern/core";
+import { CLI_NAME, type Embedder } from "@context-fern/core";
 import { buildId } from "./build-id";
 import {
   daemonInfoPath,
-  deleteDaemonInfo,
+  deleteDaemonInfoIfOwner,
   writeDaemonInfo,
 } from "./daemon-info";
+import {
+  acquireDaemonLock,
+  type LockOptions,
+  releaseDaemonLock,
+} from "./daemon-lock";
 import { type EmbedderHealth, loadEmbedder } from "./embedder";
 import {
   handleFrondBrief,
@@ -67,6 +72,19 @@ export interface StartDaemonOptions {
   /** Where the real embedder looks for its model — tests point this at a temp directory. Ignored when `embedder` is given. */
   modelCacheDir?: string;
   firstPort?: number;
+  /** Tests only: where the lock lives and how a holder is judged live. Default: the real home and the real process lookup. */
+  lock?: LockOptions;
+}
+
+/** Thrown by startDaemon when another daemon of ours already holds the lock. The caller exits quietly with code 0; nothing was written or removed. */
+export class DaemonAlreadyRunning extends Error {
+  constructor(readonly pid: number) {
+    super(
+      pid > 0
+        ? `a daemon is already running or starting (pid ${pid})`
+        : "a daemon is already starting",
+    );
+  }
 }
 
 export interface DaemonHandle {
@@ -160,6 +178,25 @@ async function readJsonBody(req: Request): Promise<Record<string, unknown>> {
 export async function startDaemon(
   options: StartDaemonOptions = {},
 ): Promise<DaemonHandle> {
+  // Before the embedder loads, so a second daemon does no work at all.
+  const lock = await acquireDaemonLock(options.lock);
+  if (lock.state === "held") throw new DaemonAlreadyRunning(lock.pid);
+  // Never blocks startup: a lock that cannot be used is said once and skipped.
+  if (lock.state === "unlocked")
+    console.error(`${CLI_NAME} daemon: starting without a lock (${lock.why})`);
+  const owned = lock.state === "acquired";
+  try {
+    return await startLockedDaemon(options, owned);
+  } catch (err) {
+    if (owned) await releaseDaemonLock(process.pid, options.lock?.homeDir);
+    throw err;
+  }
+}
+
+async function startLockedDaemon(
+  options: StartDaemonOptions,
+  owned: boolean,
+): Promise<DaemonHandle> {
   const { embedder, health }: { embedder: Embedder; health: EmbedderHealth } =
     options.embedder
       ? { embedder: options.embedder, health: { state: "ok" } }
@@ -204,7 +241,9 @@ export async function startDaemon(
     stop: async () => {
       server?.stop(true);
       await closeAllProjects();
-      await deleteDaemonInfo();
+      // Only this daemon's own record and lock: never another one's.
+      await deleteDaemonInfoIfOwner(process.pid);
+      if (owned) await releaseDaemonLock(process.pid, options.lock?.homeDir);
     },
   };
 }
