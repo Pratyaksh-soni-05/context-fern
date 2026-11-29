@@ -136,3 +136,56 @@ test("an install at the wrong version, missing a package, or with another platfo
     "@context-fern/win-x64 was installed on a machine that needs",
   );
 });
+
+// verify-npm-release.ts runs on a bare runner with Node built-ins only, so it
+// writes the names out. This proves they still equal brand.ts and the packer's
+// target list.
+test("the names verify-npm-release.ts hard-codes equal brand.ts and the packer's targets", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { join } = await import("node:path");
+  const { CLI_BINARY_NAME, NPM_PACKAGE } = await import(
+    "../packages/core/src/brand"
+  );
+  const v = await import("../scripts/verify-npm-release");
+  const read = (p: string) =>
+    readFileSync(join(import.meta.dir, "..", p), "utf-8");
+  expect(v.MAIN_PACKAGE).toBe(NPM_PACKAGE);
+  expect(v.MODEL_PACKAGE).toBe(`${NPM_PACKAGE}-model`);
+  const packTargets = [
+    ...(
+      /const TARGETS[^{]*\{([\s\S]*?)\n\};/.exec(
+        read("scripts/pack-npm.ts"),
+      )?.[1] ?? ""
+    ).matchAll(/^ {2}"([a-z0-9-]+)":/gm),
+  ]
+    .map((m) => m[1])
+    .sort();
+  expect(packTargets.length).toBe(4);
+  expect([...v.PLATFORM_PACKAGES].sort()).toEqual(
+    packTargets.map((t) => `@${NPM_PACKAGE}/${t}`),
+  );
+  // the platform each runner maps to is one of those packages
+  for (const [platform, arch] of [
+    ["win32", "x64"],
+    ["linux", "x64"],
+    ["linux", "arm64"],
+    ["darwin", "arm64"],
+  ] as const)
+    expect(v.PLATFORM_PACKAGES).toContain(
+      v.platformPackageFor(platform, arch) as never,
+    );
+  // every spelling of the product name in its code is one brand.ts defines
+  const code = read("scripts/verify-npm-release.ts")
+    .split("\n")
+    .filter((l) => !l.trim().startsWith("//") && !l.trim().startsWith("*"))
+    .join("\n");
+  const known = new Set([
+    NPM_PACKAGE,
+    `${NPM_PACKAGE}-model`,
+    `@${NPM_PACKAGE}`,
+    CLI_BINARY_NAME,
+  ]);
+  for (const m of code.matchAll(/@?context-fern(?:-[a-z]+)?\b/g))
+    expect(known.has(m[0])).toBe(true);
+  expect(code).toContain(`${CLI_BINARY_NAME} --version printed`);
+});
