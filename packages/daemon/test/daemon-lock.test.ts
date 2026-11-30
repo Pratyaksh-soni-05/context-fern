@@ -167,6 +167,9 @@ test("an empty lock file is a holder still writing it; an old one is stale", asy
     isLiveDaemon: live([]),
   });
   expect(young).toEqual({ state: "held", pid: 0 });
+  // let the file become older than the grace: a file's mtime can read a fraction
+  // of a millisecond later than Date.now(), which made an age of 0 ms flaky
+  await new Promise((r) => setTimeout(r, 25));
   const old = await acquireDaemonLock({
     homeDir: home,
     isLiveDaemon: live([]),
