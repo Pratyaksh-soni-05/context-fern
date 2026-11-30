@@ -37,6 +37,9 @@ afterEach(async () => {
 
 test("a holder silent past the startup deadline is hung and is taken over; one that wrote daemon.json is not", async () => {
   await writeFile(daemonLockPath(home), rec(909));
+  // let the file become older than the deadline: a file's mtime can read a
+  // fraction of a millisecond later than Date.now(), which made an age of 0 ms flaky
+  await new Promise((r) => setTimeout(r, 25));
   const hung = await acquireDaemonLock({
     homeDir: home,
     pid: 910,
