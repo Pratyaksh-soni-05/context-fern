@@ -4,9 +4,16 @@
 // start a server as a side effect.
 
 import { CLI_NAME } from "@context-fern/core";
-import { startDaemon } from "./server";
+import { DaemonAlreadyRunning, startDaemon } from "./server";
 
 if (import.meta.main) {
-  const handle = await startDaemon();
-  console.log(`${CLI_NAME} daemon listening on 127.0.0.1:${handle.port}`);
+  try {
+    const handle = await startDaemon();
+    console.log(`${CLI_NAME} daemon listening on 127.0.0.1:${handle.port}`);
+  } catch (err) {
+    // Another daemon holds the lock: that is not a failure.
+    if (!(err instanceof DaemonAlreadyRunning)) throw err;
+    console.log(`${CLI_NAME} daemon: ${err.message}; exiting`);
+    process.exit(0);
+  }
 }

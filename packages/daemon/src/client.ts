@@ -24,9 +24,19 @@ import { buildId } from "./build-id";
 import {
   type DaemonInfo,
   deleteDaemonInfo,
+  deleteDaemonInfoIfOwner,
   readDaemonInfo,
 } from "./daemon-info";
-import { inspectDaemonProcess, type ProcessInspector } from "./process-inspect";
+import {
+  type LockOptions,
+  liveLockHolder,
+  releaseDaemonLock,
+} from "./daemon-lock";
+import {
+  inspectDaemonProcess,
+  isDaemonCommandLine,
+  type ProcessInspector,
+} from "./process-inspect";
 import { TOKEN_HEADER } from "./protocol";
 
 const ENTRYPOINT = join(import.meta.dir, "serve-entrypoint.ts");
@@ -141,7 +151,7 @@ export async function isDaemonRunning(
     // A daemon that is alive but not answering keeps its record, so `fern daemon stop` can
     // still judge it (and stop it if it is ours); deleting the file here would orphan it.
     if (!alive && processExists(info.pid)) return null;
-    await deleteDaemonInfo();
+    await forgetDaemon(info.pid);
     return null;
   }
   return alive ? info : null;
@@ -211,6 +221,12 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+/** Removes the record of a daemon that is gone or was stopped: daemon.json, and the lock if that daemon held it. */
+async function forgetDaemon(pid: number): Promise<void> {
+  await deleteDaemonInfoIfOwner(pid);
+  await releaseDaemonLock(pid);
+}
+
 export type StopResult =
   | { state: "not-running" }
   /**
@@ -267,7 +283,7 @@ export async function stopRunningDaemon(
   options: StopOptions = {},
 ): Promise<StopResult> {
   const info = await readDaemonInfo();
-  if (!info) return { state: "not-running" };
+  if (!info) return stopStartingDaemon(timeoutMs, options);
   // daemon.json is plain JSON anyone could have edited or damaged: a pid or port that is not a
   // plain positive integer is never looked up or signalled (a pid of 0 or -1 would reach a whole
   // process group), the file is simply stale.
@@ -278,7 +294,7 @@ export async function stopRunningDaemon(
   // Verified, not merely answering: anything else is not signalled on the strength of an answer.
   if (!(await isOurDaemon(info, AbortSignal.timeout(2000)))) {
     if (!processExists(info.pid)) {
-      await deleteDaemonInfo();
+      await forgetDaemon(info.pid);
       return { state: "stale-removed" };
     }
     const found = await inspectDaemonProcess(
@@ -287,7 +303,7 @@ export async function stopRunningDaemon(
       options.inspector,
     );
     if (found.verdict === "foreign") {
-      await deleteDaemonInfo();
+      await forgetDaemon(info.pid);
       return {
         state: "stale-removed",
         pidReused: { pid: info.pid, commandLine: found.commandLine },
@@ -310,6 +326,42 @@ export async function stopRunningDaemon(
     }
   }
   return stopAnsweringDaemon(info, timeoutMs);
+}
+
+/**
+ * No daemon.json, but a daemon of ours may hold the lock: it is still starting
+ * (the embedder is loading) or is stuck there. It is stopped like any other,
+ * so a daemon that has not yet written its record cannot outlive `daemon stop`
+ * and keep the native library files open.
+ */
+async function stopStartingDaemon(
+  timeoutMs: number,
+  options: StopOptions,
+): Promise<StopResult> {
+  const pid = await liveLockHolder({
+    startupDeadlineMs: Number.POSITIVE_INFINITY,
+    ...(options.inspector
+      ? {
+          isLiveDaemon: async (p) => {
+            const line = await options.inspector?.commandLine(p);
+            return line != null && isDaemonCommandLine(line);
+          },
+        }
+      : {}),
+  });
+  if (pid === null || !isPlainPid(pid)) return { state: "not-running" };
+  try {
+    process.kill(pid);
+  } catch {
+    // already gone
+  }
+  const started = Date.now();
+  while (processExists(pid)) {
+    if (Date.now() - started >= timeoutMs) return { state: "timeout", pid };
+    await sleep(50);
+  }
+  await releaseDaemonLock(pid);
+  return { state: "stopped", pid, waitedMs: Date.now() - started };
 }
 
 function isPlainPid(pid: unknown): pid is number {
@@ -341,7 +393,7 @@ async function stopAnsweringDaemon(
     }
     await sleep(50);
   }
-  await deleteDaemonInfo();
+  await forgetDaemon(info.pid);
   return { state: "stopped", pid: info.pid, waitedMs: Date.now() - started };
 }
 
@@ -384,7 +436,7 @@ async function stopHungDaemon(
     await waitGone(timeoutMs);
   }
   if (processExists(info.pid)) return { state: "timeout", pid: info.pid };
-  await deleteDaemonInfo();
+  await forgetDaemon(info.pid);
   return {
     state: "unresponsive-stopped",
     pid: info.pid,
@@ -393,18 +445,25 @@ async function stopHungDaemon(
 }
 
 /** Spawns (if needed) and polls until ready. For the CLI only — hooks must never call this; use spawnDaemonDetached() or the raw*Json helpers instead. */
-export async function ensureDaemonRunning(): Promise<DaemonInfo> {
+export async function ensureDaemonRunning(
+  deps: { lock?: LockOptions; spawn?: () => void } = {},
+): Promise<DaemonInfo> {
   const existing = await isDaemonRunning();
   if (existing) return existing;
 
-  spawnDaemonDetached();
+  // A daemon of ours that holds the lock is still starting (it writes daemon.json
+  // once the embedder is loaded): wait for it instead of starting a second one.
+  if ((await liveLockHolder(deps.lock)) === null)
+    (deps.spawn ?? spawnDaemonDetached)();
 
   for (let i = 0; i < MAX_POLLS; i++) {
     await sleep(POLL_INTERVAL_MS);
     const info = await isDaemonRunning();
     if (info) return info;
   }
-  throw new Error(`Timed out waiting for the ${CLI_NAME} daemon to start.`);
+  throw new Error(
+    `Timed out waiting for the ${CLI_NAME} daemon to start. If one is stuck starting, run "${CLI_NAME} daemon stop" and try again.`,
+  );
 }
 
 async function parseJson(res: Response): Promise<Record<string, unknown>> {

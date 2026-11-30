@@ -167,9 +167,18 @@ if (import.meta.main) {
     // instead, and the daemon started, printed its listening line,
     // then immediately exited, because main()'s caller always exits
     // once main() resolves. See docs/decisions.md's PR 1 spike finding.
-    const { startDaemon } = await import("@context-fern/daemon");
-    const handle = await startDaemon();
-    console.log(`${CLI_NAME} daemon listening on 127.0.0.1:${handle.port}`);
+    const { DaemonAlreadyRunning, startDaemon } = await import(
+      "@context-fern/daemon"
+    );
+    try {
+      const handle = await startDaemon();
+      console.log(`${CLI_NAME} daemon listening on 127.0.0.1:${handle.port}`);
+    } catch (err) {
+      // Another daemon holds the lock: not a failure, and nothing was touched.
+      if (!(err instanceof DaemonAlreadyRunning)) throw err;
+      console.log(`${CLI_NAME} daemon: ${err.message}; exiting`);
+      process.exit(0);
+    }
   } else {
     // `main().then((code) => process.exit(code))` lost already-written
     // stdout here on Windows for any command that does real I/O before
