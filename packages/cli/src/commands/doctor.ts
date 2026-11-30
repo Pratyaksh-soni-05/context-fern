@@ -20,6 +20,7 @@ import {
   CLI_VERSION,
   CONFIG_DIR,
   ENV_PREFIX,
+  isShippedExecutable,
 } from "@context-fern/core";
 import { type DaemonInfo, readDaemonInfo } from "@context-fern/daemon";
 import { buildId } from "@context-fern/daemon/build-id";
@@ -176,8 +177,7 @@ async function modelCheck(deps: DoctorDeps): Promise<Check> {
 }
 
 function isShippedInstall(deps: DoctorDeps): boolean {
-  const name = deps.execPath.split(/[\\/]/).pop()?.toLowerCase() ?? "";
-  return /^(context-fern|fern)(\.exe)?$/.test(name);
+  return isShippedExecutable(deps.execPath);
 }
 
 async function manifestCheck(manifest: InstallManifest | null): Promise<Check> {

@@ -9,6 +9,15 @@ test("the shipped executable is told apart from a source checkout", () => {
   expect(isShippedBinary("C:/bun/bun.exe")).toBe(false);
 });
 
+test("a Windows path with backslashes is the shipped executable too, so its build id carries the exe size", () => {
+  expect(
+    isShippedBinary(
+      "C:\\Users\\a\\AppData\\Local\\context-fern\\bin\\context-fern.exe",
+    ),
+  ).toBe(true);
+  expect(isShippedBinary("C:\\Users\\a\\.bun\\bin\\bun.exe")).toBe(false);
+});
+
 test("two different builds get different ids, so an old daemon is seen as stale", () => {
   expect(shippedBuildId(111_000_000)).not.toBe(shippedBuildId(111_000_001));
   expect(shippedBuildId(111_000_000)).toBe(`${CLI_VERSION}+exe111000000`);
