@@ -32,7 +32,7 @@ The release workflow builds the binaries on GitHub-hosted runners, writes a `SHA
 - **GitHub Release** tarballs carry build provenance.
 - **PyPI** releases are published through PyPI trusted publishing, **without** PEP 740 attestations.
 
-No release has been published yet. The provenance claims above describe what the workflow is set to do, and the first release candidate is where they get checked; treat them as unverified until a published release shows them.
+These claims were checked against the 0.1.0-rc.3 release candidate: its npm packages list provenance attestations, and `gh attestation verify` accepts its GitHub Release tarball. PyPI shows no attestations, as stated above. Check a release yourself the same way; you do not have to take this file's word for it.
 
 ## What is not promised
 
