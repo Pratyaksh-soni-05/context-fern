@@ -1,10 +1,14 @@
 // What a user gets from the real npm registry, on a clean machine, end to end:
 //
 //   bun scripts/registry-e2e.ts [--spec rc|next|<version>] [--add-to-path]
+//                               [--via npm|pip|uvx] [--index testpypi|pypi]
 //
 // 1. resolves --spec to a version (npm view) and installs context-fern from the
 //    registry, retrying in a fresh directory while the registry catches up
-//    (the same rule as scripts/verify-npm-release.ts);
+//    (the same rule as scripts/verify-npm-release.ts). --via npm (the default)
+//    installs with npm. --via pip installs the Python wheels into a venv and
+//    --via uvx runs the package with uvx; both read --index (testpypi, the
+//    default, or the real pypi) and everything after this step is the same;
 // 2. `init` with a scratch HOME / profile, then `doctor --json`;
 // 3. a scripted hook run against a scratch project: SessionStart,
 //    UserPromptSubmit, and a SessionStart restore after a frond exists;
@@ -42,6 +46,7 @@ const WIN = process.platform === "win32";
 const EXE = WIN ? ".exe" : "";
 const INSTALL_TRIES = 20;
 const INSTALL_EVERY_MS = 15_000;
+const PIP_TRIES = 8;
 
 function flag(name: string): string | undefined {
   const i = process.argv.indexOf(`--${name}`);
@@ -49,6 +54,15 @@ function flag(name: string): string | undefined {
 }
 const spec = flag("spec") ?? "rc";
 const addToPath = process.argv.includes("--add-to-path");
+// how the package is installed, and for pip and uvx which index it comes from
+const via = flag("via") ?? "npm";
+if (!["npm", "pip", "uvx"].includes(via))
+  throw new Error(`--via is npm, pip or uvx, not ${JSON.stringify(via)}`);
+const pyIndex = flag("index") ?? "testpypi";
+if (!["testpypi", "pypi"].includes(pyIndex))
+  throw new Error(
+    `--index is testpypi or pypi, not ${JSON.stringify(pyIndex)}`,
+  );
 // the shell init sees, to exercise its rc-file choice (macOS: /bin/zsh)
 const shellArg = flag("shell");
 if (shellArg !== undefined && !/^[/A-Za-z0-9._-]+$/.test(shellArg))
@@ -192,88 +206,213 @@ function summary(): never {
     process.exit(1);
   }
   console.log(
-    `\nregistry-e2e ok: context-fern@${version} on ${process.platform}-${process.arch}`,
+    `\nregistry-e2e ok: context-fern@${version} via ${via} on ${process.platform}-${process.arch}`,
   );
   process.exit(0);
 }
 
 // 1. resolve and install --------------------------------------------------
-step(`resolve ${spec} and install from the real registry`);
-let installDir = "";
-const platform = platformPackage();
-for (let attempt = 1; attempt <= INSTALL_TRIES; attempt++) {
-  const v = run("npm", [
-    "view",
-    `context-fern@${spec}`,
-    "version",
-    "--prefer-online",
-  ]);
-  const lines = v.stdout.trim().split(NEWLINE);
-  version = lines.length === 1 ? (lines[0] ?? "") : "";
-  if (
-    v.status === 0 &&
-    version &&
-    !/^\d+\.\d+\.\d+(-rc\.\d+)?$/.test(version)
-  ) {
-    fail(
-      `${spec} resolved to ${JSON.stringify(v.stdout.trim())}, not one exact version`,
-    );
-    summary();
-  }
-  if (v.status === 0 && version) {
-    installDir = mkdtempSync(join(root, "npm-"));
-    writeFileSync(
-      join(installDir, "package.json"),
-      '{"name":"e2e","private":true}\n',
-    );
-    const i = run(
-      "npm",
-      [
-        "install",
-        `context-fern@${version}`,
-        "--prefer-online",
-        "--no-audit",
-        "--no-fund",
-      ],
-      { cwd: installDir, timeout: 300_000 },
-    );
-    const have = (n: string) =>
-      existsSync(
-        join(installDir, "node_modules", ...n.split("/"), "package.json"),
+function installFromNpm(): string[] {
+  step(`resolve ${spec} and install from the real registry`);
+  const platform = platformPackage();
+  let installDir = "";
+  for (let attempt = 1; attempt <= INSTALL_TRIES; attempt++) {
+    const v = run("npm", [
+      "view",
+      `context-fern@${spec}`,
+      "version",
+      "--prefer-online",
+    ]);
+    const lines = v.stdout.trim().split(NEWLINE);
+    version = lines.length === 1 ? (lines[0] ?? "") : "";
+    if (
+      v.status === 0 &&
+      version &&
+      !/^\d+\.\d+\.\d+(-rc\.\d+)?$/.test(version)
+    ) {
+      fail(
+        `${spec} resolved to ${JSON.stringify(v.stdout.trim())}, not one exact version`,
       );
-    const missing = ["context-fern", "context-fern-model", platform].filter(
-      (n) => !have(n),
-    );
-    const ok = i.status === 0 && missing.length === 0;
+      summary();
+    }
+    if (v.status === 0 && version) {
+      installDir = mkdtempSync(join(root, "npm-"));
+      writeFileSync(
+        join(installDir, "package.json"),
+        '{"name":"e2e","private":true}\n',
+      );
+      const i = run(
+        "npm",
+        [
+          "install",
+          `context-fern@${version}`,
+          "--prefer-online",
+          "--no-audit",
+          "--no-fund",
+        ],
+        { cwd: installDir, timeout: 300_000 },
+      );
+      const have = (n: string) =>
+        existsSync(
+          join(installDir, "node_modules", ...n.split("/"), "package.json"),
+        );
+      const missing = ["context-fern", "context-fern-model", platform].filter(
+        (n) => !have(n),
+      );
+      const ok = i.status === 0 && missing.length === 0;
+      console.log(
+        `install attempt ${attempt}/${INSTALL_TRIES}: ${ok ? "ok" : `missing ${missing.join(", ") || "(npm failed)"}`}`,
+      );
+      if (ok) break;
+    } else
+      console.log(
+        `install attempt ${attempt}/${INSTALL_TRIES}: ${spec} does not resolve yet`,
+      );
+    if (attempt === INSTALL_TRIES) {
+      fail(
+        `context-fern@${spec} did not install with its platform package after ${INSTALL_TRIES} attempts`,
+      );
+      summary();
+    }
+    sleep(INSTALL_EVERY_MS);
+  }
+  console.log(`installed context-fern@${version} (${platform})`);
+
+  const launcher = join(
+    installDir,
+    "node_modules",
+    "context-fern",
+    "bin",
+    "launcher.js",
+  );
+  return ["node", launcher];
+}
+
+/** Both packages at the exact version npm's --spec names, in the spelling PyPI uses (0.1.0-rc.3 is 0.1.0rc3). */
+function resolvePython(): { pyver: string; pymodel: string } {
+  let ver = "";
+  let model = "";
+  for (let attempt = 1; attempt <= INSTALL_TRIES; attempt++) {
+    const one = (pkg: string) => {
+      const v = run("npm", [
+        "view",
+        `${pkg}@${spec}`,
+        "version",
+        "--prefer-online",
+      ]);
+      const out = v.stdout.trim();
+      return v.status === 0 && !out.includes(NEWLINE) ? out : "";
+    };
+    ver = one("context-fern");
+    model = one("context-fern-model");
+    if (ver && model) break;
     console.log(
-      `install attempt ${attempt}/${INSTALL_TRIES}: ${ok ? "ok" : `missing ${missing.join(", ") || "(npm failed)"}`}`,
+      `resolve attempt ${attempt}/${INSTALL_TRIES}: ${spec} does not resolve for both packages yet`,
     );
-    if (ok) break;
-  } else
-    console.log(
-      `install attempt ${attempt}/${INSTALL_TRIES}: ${spec} does not resolve yet`,
-    );
-  if (attempt === INSTALL_TRIES) {
-    fail(
-      `context-fern@${spec} did not install with its platform package after ${INSTALL_TRIES} attempts`,
-    );
+    if (attempt === INSTALL_TRIES) {
+      fail(
+        `npm does not resolve ${spec} for context-fern and context-fern-model`,
+      );
+      summary();
+    }
+    sleep(INSTALL_EVERY_MS);
+  }
+  for (const v of [ver, model])
+    if (!/^[0-9]+[.][0-9]+[.][0-9]+(-rc[.][0-9]+)?$/.test(v)) {
+      fail(`${spec} resolved to ${JSON.stringify(v)}, not one exact version`);
+      summary();
+    }
+  version = ver;
+  return {
+    pyver: ver.replace("-rc.", "rc"),
+    pymodel: model.replace("-rc.", "rc"),
+  };
+}
+
+// TestPyPI holds only our files, so the dependencies come from pypi.org through
+// an extra index and uv is told to take them from there.
+const INDEX_ARGS =
+  pyIndex === "testpypi"
+    ? [
+        "--index-url",
+        "https://test.pypi.org/simple/",
+        "--extra-index-url",
+        "https://pypi.org/simple/",
+      ]
+    : [];
+
+function installFromPip(): string[] {
+  step(`resolve ${spec} and install the wheels with pip from ${pyIndex}`);
+  const { pyver, pymodel } = resolvePython();
+  console.log(
+    `testing context-fern==${pyver} and context-fern-model==${pymodel}`,
+  );
+  const venv = join(root, "venv");
+  const made = run("python", ["-m", "venv", venv]);
+  if (made.status !== 0) {
+    fail(`python -m venv exited ${made.status}: ${made.stderr}`);
     summary();
   }
-  sleep(INSTALL_EVERY_MS);
+  const bin = join(venv, WIN ? "Scripts" : "bin");
+  const py = join(bin, `python${EXE}`);
+  for (let attempt = 1; attempt <= PIP_TRIES; attempt++) {
+    const i = run(
+      py,
+      [
+        "-m",
+        "pip",
+        "install",
+        "--quiet",
+        ...INDEX_ARGS,
+        `context-fern==${pyver}`,
+        `context-fern-model==${pymodel}`,
+      ],
+      { timeout: 600_000 },
+    );
+    console.log(
+      `pip attempt ${attempt}/${PIP_TRIES}: ${i.status === 0 ? "ok" : `failed: ${i.stderr.trim().split(NEWLINE).pop()}`}`,
+    );
+    if (i.status === 0) break;
+    if (attempt === PIP_TRIES) {
+      fail(`pip could not install from ${pyIndex} after ${PIP_TRIES} attempts`);
+      summary();
+    }
+    sleep(INSTALL_EVERY_MS);
+  }
+  return [join(bin, `context-fern${EXE}`)];
 }
-console.log(`installed context-fern@${version} (${platform})`);
 
-const launcher = join(
-  installDir,
-  "node_modules",
-  "context-fern",
-  "bin",
-  "launcher.js",
-);
-const printed = run("node", [launcher, "--version"]).stdout.trim();
+function installFromUvx(): string[] {
+  step(`resolve ${spec} and run the package with uvx from ${pyIndex}`);
+  const { pyver } = resolvePython();
+  console.log(`testing context-fern==${pyver}`);
+  return [
+    "uvx",
+    "--no-cache",
+    ...INDEX_ARGS,
+    ...(pyIndex === "testpypi"
+      ? ["--index-strategy", "unsafe-best-match", "--prerelease", "allow"]
+      : []),
+    "--from",
+    `context-fern==${pyver}`,
+    "context-fern",
+  ];
+}
+
+// how to start the package as it was installed: the launcher, the venv's script, or uvx
+const launchCmd =
+  via === "pip"
+    ? installFromPip()
+    : via === "uvx"
+      ? installFromUvx()
+      : installFromNpm();
+const launch = (args: string[], opts: Parameters<typeof run>[2] = {}) =>
+  run(launchCmd[0] as string, [...launchCmd.slice(1), ...args], opts);
+console.log(`installed context-fern@${version} via ${via}`);
+const printed = launch(["--version"]).stdout.trim();
 if (printed !== version)
   fail(
-    `launcher --version printed ${JSON.stringify(printed)}, expected ${version}`,
+    `${via} --version printed ${JSON.stringify(printed)}, expected ${version}`,
   );
 
 // 2. init and doctor -------------------------------------------------------
@@ -298,10 +437,7 @@ const initArgs = [
   "yes",
 ];
 if (addToPath) initArgs.push("--add-to-path");
-const init = run("node", [launcher, ...initArgs], {
-  cwd: project,
-  timeout: 300_000,
-});
+const init = launch(initArgs, { cwd: project, timeout: 300_000 });
 console.log(init.stdout);
 if (init.status !== 0) fail(`init exited ${init.status}: ${init.stderr}`);
 if (addToPath) {
@@ -552,13 +688,20 @@ if (WIN) {
       );
   }
 }
-// What is left is listed for the log. The npm cache, PowerShell's startup data
+// What is left is listed for the log. The npm, pip and uv caches, PowerShell's startup data
 // and the shell files the runner itself wrote are not ours; data fern keeps by
 // design (.fern/ in the project and in FERN_HOME) is reported by uninstall and
 // is not an install file.
 const notOurs = (f: string) =>
   f.startsWith(join(userHome, "AppData", "Local", "npm-cache")) ||
   f.startsWith(join(userHome, ".npm")) ||
+  // pip's and uv's own download caches, written when the package is installed
+  f.startsWith(join(userHome, "AppData", "Local", "pip")) ||
+  f.startsWith(join(userHome, "AppData", "Local", "uv")) ||
+  f.startsWith(join(userHome, "AppData", "Roaming", "uv")) ||
+  f.startsWith(join(userHome, ".cache", "pip")) ||
+  f.startsWith(join(userHome, ".cache", "uv")) ||
+  f.startsWith(join(userHome, ".local", "share", "uv")) ||
   f.startsWith(join(userHome, "AppData", "Local", "Microsoft")) ||
   f.startsWith(join(fernHome, ".fern")) ||
   f === settings ||

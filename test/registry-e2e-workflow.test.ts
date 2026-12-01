@@ -108,11 +108,12 @@ test("it uses only actions the other workflows already use, pinned to the same c
 });
 
 test("the input reaches a script only through the environment, never the shell text", () => {
-  // the only places the input appears: the env line that hands it to a script
-  // and the TestPyPI job's condition (a comparison, never run as text)
+  // the only places the inputs appear: the env lines that hand them to a script
+  // and the Python job's condition (a comparison, never run as text)
   const allowed = new Set([
     `SPEC: ${D}{{ inputs.spec }}`,
-    `if: ${D}{{ inputs.spec == 'rc' || contains(inputs.spec, '-rc.') }}`,
+    `INDEX: ${D}{{ inputs.index }}`,
+    `if: ${D}{{ inputs.index == 'pypi' || inputs.spec == 'rc' || contains(inputs.spec, '-rc.') }}`,
   ]);
   for (const line of yml.split("\n")) {
     if (!line.includes("inputs.")) continue;
@@ -134,15 +135,12 @@ test("the input reaches a script only through the environment, never the shell t
     }
     expect(block).not.toContain(`${D}{{`);
   }
-  expect(runBlocks).toBe(3);
+  expect(runBlocks).toBe(4);
 });
 
-test("the npm job covers all four launch platforms and the TestPyPI job covers Linux and Windows", () => {
+test("the npm job covers all four launch platforms and the Python job covers Linux and Windows", () => {
   const jobs = jobsSection();
-  const npm = jobs.slice(
-    jobs.indexOf("\n  npm:"),
-    jobs.indexOf("\n  testpypi:"),
-  );
+  const npm = jobs.slice(jobs.indexOf("\n  npm:"), jobs.indexOf("\n  python:"));
   for (const os of [
     "windows-latest",
     "ubuntu-24.04",
@@ -152,12 +150,33 @@ test("the npm job covers all four launch platforms and the TestPyPI job covers L
     expect(npm).toContain(os);
   expect(npm).toContain("scripts/registry-e2e.ts");
   expect(npm).toContain("--shell /bin/zsh");
-  const pypi = jobs.slice(jobs.indexOf("\n  testpypi:"));
+  const pypi = jobs.slice(jobs.indexOf("\n  python:"));
   expect(pypi).toContain("os: [ubuntu-24.04, windows-latest]");
-  expect(pypi).toContain("https://test.pypi.org/simple/");
-  expect(pypi).toContain("https://pypi.org/simple/");
-  expect(pypi).toContain("--index-strategy unsafe-best-match");
-  expect(pypi).toContain("uvx");
+  // both ways of installing run the same script, with the index handed over
+  expect(pypi).toContain('--via pip --index "$INDEX"');
+  expect(pypi).toContain('--via uvx --index "$INDEX"');
+  expect(pypi).toContain("astral-sh/setup-uv@");
+  // the install itself is in the script: TestPyPI with pypi.org for the
+  // dependencies, or the real index
+  const script = readFileSync(
+    join(import.meta.dir, "../scripts/registry-e2e.ts"),
+    "utf-8",
+  );
+  expect(script).toContain("https://test.pypi.org/simple/");
+  expect(script).toContain("https://pypi.org/simple/");
+  expect(script).toContain("unsafe-best-match");
+  expect(script).toContain('"uvx"');
+});
+
+test("the index input offers TestPyPI (the default) and the real PyPI, nothing else", () => {
+  const on = yml.slice(yml.indexOf("\non:\n"), yml.indexOf("\npermissions:"));
+  const block = /\n {6}index:\n((?: {8}.+\n)+)/.exec(on)?.[1] ?? "";
+  expect(block).toContain("default: testpypi");
+  expect(block).toContain("type: choice");
+  expect([...block.matchAll(/^ {10}- (\S+)$/gm)].map((m) => m[1])).toEqual([
+    "testpypi",
+    "pypi",
+  ]);
 });
 
 test("the script that runs on the runner is dependency-free and publishes nothing", () => {
@@ -210,7 +229,7 @@ test("the names the script and the workflow hard-code equal brand.ts", () => {
   // and the ones that matter are really used
   expect(names(script).has(NPM_PACKAGE)).toBe(true);
   expect(names(script).has(`@${NPM_PACKAGE}`)).toBe(true);
-  expect(names(yml).has(`${PYPI_PACKAGE}-model`)).toBe(true);
+  expect(names(script).has(`${PYPI_PACKAGE}-model`)).toBe(true);
   // the status line command, the config directory and the variable prefix
   expect(script).toContain(`"${CLI_BINARY_NAME} statusline"`);
   expect(script).toContain(`join(project, "${CONFIG_DIR}")`);
