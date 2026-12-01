@@ -26,8 +26,9 @@ bun run test             # all TS tests (UI tests need DOM setup, so not plain `
 bun run test:e2e         # build the fern ui, then Playwright/Chromium (CI's e2e step runs this)
 bun run test:all         # test + test:e2e: run before pushing any UI string or layout change
 bun test packages/core   # one package (not for packages/ui; use `bun run test`)
-bun run dev              # daemon + UI in watch mode
-bun run build            # compile the fern binary for this OS
+bun run --cwd packages/ui dev     # the UI's dev server (there is no root `dev` script)
+bun run demo             # open the UI on a throwaway synthetic project
+bun build packages/cli/src/index.ts --compile --outfile dist/context-fern   # compile the binary for this OS (there is no root `build` script)
 uv run --project bench pytest        # the benchmark's own tests: fast, offline, synthetic fixtures (`bun run test` runs them too)
 uv run --project bench bench eval <streams.jsonl>   # score the router on a local spliced file: slow (about 20 min for 37k turns); the data is gitignored, not in the repo
 ```

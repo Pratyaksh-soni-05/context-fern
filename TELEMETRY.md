@@ -7,7 +7,7 @@ There is also no version check in this release. Context Fern never contacts a se
 ## Where your data lives
 
 - Per project, in `.fern/` inside the project folder: the fern database (`fern.db`), one markdown brief per frond, and the journal of routing decisions and mode changes (`journal.jsonl`).
-- Per machine, in `~/.fern`: the running daemon's address and token, and the list of projects it has seen.
+- Per machine, in `~/.fern`: the running daemon's address and token (`daemon.json`), the lock that keeps one daemon running (`daemon.lock`, which holds a process id), and the list of projects it has seen.
 - The embedding model ships inside the package you install, and `init` copies it into your operating system's user cache folder. It is read from disk and is never downloaded when you run Context Fern.
 
 `fern uninstall` removes what `fern init` installed. It never deletes `.fern/` or `~/.fern`; it prints where they are and the one command that deletes them, and you run it.
