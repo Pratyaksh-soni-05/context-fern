@@ -61,6 +61,7 @@ There is no `bench smoke` command. The benchmark's commands are `scrub`, `splice
 - One module, one branch, one PR. PRs include tests and, if anything non-obvious was decided, one dated line in `docs/decisions.md`.
 - Tests first for router and assembler work; behaviour is pinned with golden transcripts in `packages/*/test/fixtures/`.
 - Tests assert behaviour, never that a mock was called.
+- Checks must assert content on the shipped artifact (the compiled binary, the installed package), never only a status code or an exit code: rc.3 shipped with no UI behind a check that wanted a 200 (`docs/decisions.md`, 2026-12-03).
 - Conventional commits.
 - New dependency = one-line justification in the PR. Prefer zero-dependency solutions.
 - User-facing strings: plain English, say what happened and the one command that fixes it.

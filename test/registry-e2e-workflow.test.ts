@@ -186,7 +186,14 @@ test("the script that runs on the runner is dependency-free and publishes nothin
   );
   const imports = [...script.matchAll(/from "([^"]+)"/g)].map((m) => m[1]);
   expect(imports.length).toBeGreaterThan(0);
-  for (const i of imports) expect(i?.startsWith("node:")).toBe(true);
+  // Node built-ins, plus the one shared UI check, which has no imports of its own.
+  for (const i of imports)
+    expect(i?.startsWith("node:") || i === "./ui-content-check").toBe(true);
+  const uiCheck = readFileSync(
+    join(import.meta.dir, "../scripts/ui-content-check.ts"),
+    "utf-8",
+  );
+  expect(uiCheck).not.toMatch(/^import |from "/m);
   const code = script
     .split("\n")
     .filter((l) => !l.trim().startsWith("//"))

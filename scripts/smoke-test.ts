@@ -22,7 +22,13 @@
 //                             rather than going through the binary)
 //   CHECK_C_DAEMON_SELF_SPAWN — the daemon `fern new` spawned writes a
 //                               real, alive daemon.json
-//   CHECK_D_UI_SERVING        — that daemon serves /ui with a real 200
+//   CHECK_D_UI_SERVING        — that daemon serves the real UI: /ui is the built page
+//                               (not the "not built yet" placeholder, which is also
+//                               a 200), and every script, stylesheet and font it
+//                               names is served with its content type
+//   CHECK_F_MCP_TOOLS         — the three read-only tools the model can call
+//                               (frond_list, frond_search, frond_recall) answer over
+//                               the compiled binary's own `mcp` stdio server
 //   CHECK_E_DAEMON_RECOGNISED — the process lookups behind `fern daemon stop`'s
 //                               hung-daemon kill work on this OS: the real compiled
 //                               daemon's command line is `<exe> --internal-daemon`
@@ -37,7 +43,10 @@ import { join, resolve } from "node:path";
 import { ENV_PREFIX } from "@context-fern/core";
 import { readDaemonInfo } from "@context-fern/daemon";
 import { isAlive, rawGetJson } from "@context-fern/daemon/client";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { inspectDaemonProcess } from "../packages/daemon/src/process-inspect";
+import { checkUiContent } from "./ui-content-check";
 
 const binaryArg = process.argv[2];
 if (!binaryArg) {
@@ -171,14 +180,50 @@ if (!(await isAlive(info, AbortSignal.timeout(10_000)))) {
 }
 console.log("CHECK_C_DAEMON_SELF_SPAWN: PASS");
 
-const uiRes = await fetch(`http://127.0.0.1:${info.port}/ui`, {
-  headers: { host: `127.0.0.1:${info.port}` },
-  signal: AbortSignal.timeout(10_000),
-});
-if (uiRes.status !== 200) {
-  fail("CHECK_D_UI_SERVING", `http ${uiRes.status}`);
+const uiSummary: string[] = [];
+const uiProblems = await checkUiContent(
+  `http://127.0.0.1:${info.port}`,
+  uiSummary,
+);
+if (uiProblems.length > 0) {
+  fail("CHECK_D_UI_SERVING", uiProblems.join("\n"));
 }
-console.log(`CHECK_D_UI_SERVING: PASS (http ${uiRes.status})`);
+console.log(`CHECK_D_UI_SERVING: PASS\n  ${uiSummary.join("\n  ")}`);
+
+// The MCP tools the plugin registers, over the compiled binary's own `mcp` server
+// (the plugin runs `context-fern mcp`). The fixture frond from CHECK_B is the data.
+const mcp = new Client({ name: "smoke-test", version: "0" });
+try {
+  await mcp.connect(
+    new StdioClientTransport({
+      command: binaryPath,
+      args: ["mcp"],
+      cwd: projectDir,
+      env: runEnv as Record<string, string>,
+    }),
+  );
+  const call = async (name: string, args: Record<string, string>) => {
+    const r = await mcp.callTool({ name, arguments: args });
+    const text = (r.content as { text?: string }[])[0]?.text ?? "";
+    if (r.isError)
+      fail("CHECK_F_MCP_TOOLS", `${name} returned an error: ${text}`);
+    return text;
+  };
+  const listed = await call("frond_list", {});
+  if (!listed.includes("smoke-test-frond")) {
+    fail("CHECK_F_MCP_TOOLS", `frond_list did not list the frond: ${listed}`);
+  }
+  JSON.parse(await call("frond_search", { query: "smoke" }));
+  const recalled = JSON.parse(
+    await call("frond_recall", { name: "smoke-test-frond" }),
+  ) as { ok?: boolean };
+  if (recalled.ok !== true) {
+    fail("CHECK_F_MCP_TOOLS", `frond_recall: ${JSON.stringify(recalled)}`);
+  }
+} finally {
+  await mcp.close();
+}
+console.log("CHECK_F_MCP_TOOLS: PASS");
 
 // The lookups `fern daemon stop` relies on to recognise a hung daemon of ours, run on
 // the real compiled daemon on this OS (the unit tests use stand-in processes).
