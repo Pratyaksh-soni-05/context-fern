@@ -151,7 +151,15 @@ export async function serveUiAsset(
   if (distDir === undefined && isCompiledBinary()) {
     return serveEmbeddedUi(pathname, await loadEmbedded());
   }
-  return serveFromDisk(pathname, distDir ?? defaultDistDir());
+  const dir = distDir ?? defaultDistDir();
+  if (distDir === undefined && !existsSync(dir)) {
+    // Not detected as compiled and no dist/ beside the source: a compiled
+    // binary whose path looked unfamiliar still has its embedded copy. A
+    // source checkout has no such module, and gets the placeholder below.
+    const files = await loadEmbedded().catch(() => undefined);
+    if (files) return serveEmbeddedUi(pathname, files);
+  }
+  return serveFromDisk(pathname, dir);
 }
 
 function serveFromDisk(pathname: string, distDir: string): Response {
