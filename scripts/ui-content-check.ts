@@ -21,11 +21,23 @@ export async function checkUiContent(
   const get = (path: string) =>
     fetch(`${origin}${path}`, { signal: AbortSignal.timeout(10_000) });
 
-  const page = await get("/ui");
+  let page: Response;
+  try {
+    page = await get("/ui");
+  } catch (err) {
+    return [`/ui: could not be fetched (${(err as Error).message})`];
+  }
   const html = await page.text();
   if (page.status !== 200) problems.push(`/ui: http ${page.status}`);
   if (!(page.headers.get("content-type") ?? "").includes("text/html")) {
     problems.push(`/ui: content-type ${page.headers.get("content-type")}`);
+  }
+  if (
+    !(page.headers.get("content-security-policy") ?? "").includes(
+      "default-src 'self'",
+    )
+  ) {
+    problems.push("/ui: no content-security-policy header");
   }
   if (html.includes(PLACEHOLDER_TEXT)) {
     problems.push("/ui: serves the 'not built yet' placeholder, not the UI");
@@ -50,7 +62,9 @@ export async function checkUiContent(
     const type = res.headers.get("content-type") ?? "";
     const wanted = path.endsWith(".js") ? "javascript" : "text/css";
     if (res.status !== 200) problems.push(`${path}: http ${res.status}`);
-    else if (!type.includes(wanted)) {
+    else if (res.headers.get("x-content-type-options") !== "nosniff") {
+      problems.push(`${path}: no x-content-type-options: nosniff`);
+    } else if (!type.includes(wanted)) {
       problems.push(`${path}: content-type ${type}, expected ${wanted}`);
     } else if (body.byteLength < MIN_ASSET_BYTES) {
       problems.push(`${path}: only ${body.byteLength} bytes`);

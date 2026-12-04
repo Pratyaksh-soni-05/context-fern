@@ -25,12 +25,40 @@ function serve(routes: Record<string, () => Response>): string {
   return `http://127.0.0.1:${server.port}`;
 }
 
-const html = (body: string) => () =>
-  new Response(body, { headers: { "content-type": "text/html" } });
+const html =
+  (body: string, csp: string | null = "default-src 'self'") =>
+  () =>
+    new Response(body, {
+      headers: {
+        "content-type": "text/html",
+        ...(csp ? { "content-security-policy": csp } : {}),
+      },
+    });
 const asset =
   (type: string, body = JS) =>
   () =>
-    new Response(body, { headers: { "content-type": type } });
+    new Response(body, {
+      headers: { "content-type": type, "x-content-type-options": "nosniff" },
+    });
+
+test("rejects a page without the content-security-policy header", async () => {
+  const origin = serve({
+    "/ui": html(INDEX, null),
+    "/ui/assets/a.js": asset("text/javascript"),
+    "/ui/assets/a.css": asset("text/css"),
+  });
+  expect((await checkUiContent(origin)).join("\n")).toContain(
+    "no content-security-policy header",
+  );
+});
+
+test("reports a daemon that cannot be reached as a problem, not a crash", async () => {
+  const origin = serve({});
+  server?.stop(true);
+  expect((await checkUiContent(origin)).join("\n")).toContain(
+    "could not be fetched",
+  );
+});
 
 test("accepts a real UI", async () => {
   const summary: string[] = [];
