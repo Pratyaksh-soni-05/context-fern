@@ -4,7 +4,7 @@ Context Fern is a free, local, open-source tool that keeps a long coding-agent s
 
 No account, no hosted service, no telemetry on your content. Apache-2.0.
 
-**Status: not released yet.** The code and the install paths below are built, but no package has been published. Until the first release candidate is out, the install commands will not find anything on the registries.
+**Status: released (0.1.0).** This is a first release: routing is manual-first (see [below](#routing-is-manual-first)), and isolate mode is planned and not built.
 
 ## What it does today
 
@@ -32,7 +32,7 @@ Run the `pip` line inside a virtual environment: many Linux distributions refuse
 
 `init` asks before it adds the install folder to your `PATH`, before it registers the plugin with your `claude` command, and before it adds a status line (an existing status line is left alone). In a project it also offers to add `.fern/` to `.gitignore` and to add a project-level `/fern` command at `.claude/commands/fern.md`. `fern uninstall` removes exactly what `init` recorded and nothing else: those two project files stay, and it never deletes `.fern/` or `~/.fern`. It tells you where they are and the one command that deletes them. On Windows, if telling other windows about the `PATH` change fails or times out, `init` and `uninstall` still succeed and say: PATH was updated; other open windows may not see it until a new terminal is opened.
 
-**Known issues on Windows (found in 0.1.0-rc.2, being fixed).** `init --statusline yes` writes a status line that does not work there; `context-fern doctor` says so and prints the one line to put in `~/.claude/settings.json` instead. `uninstall` can also fail to remove the native library files while a Context Fern background daemon is still running; run `context-fern daemon stop` (and end any daemon process still listed in Task Manager), then run `context-fern uninstall` again. Linux and macOS are not affected by the status line problem.
+**Upgrading.** When you upgrade, run `context-fern uninstall`, then `context-fern init`. Your fronds and briefs in `.fern/` aren't touched.
 
 Platforms: Windows x64, Linux x64 and arm64 (glibc 2.28 or newer), and macOS on Apple silicon (macOS 14 or newer). Intel Macs are not supported. The binaries are not code-signed, so Windows SmartScreen and macOS Gatekeeper may warn; see [`SECURITY.md`](SECURITY.md).
 
