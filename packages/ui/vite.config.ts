@@ -1,5 +1,6 @@
 // Served by the daemon in production (packages/daemon/src/ui-assets.ts
-// reads packages/ui/dist/* directly) — this file only matters for local
+// reads packages/ui/dist/* from disk in a source checkout, and serves the
+// copy scripts/embed-ui.ts embeds in a compiled binary) — this file only matters for local
 // dev (`bun run dev` inside this package) and `bun run build`. The dev
 // server proxies every daemon API path to a real running daemon so the
 // browser's same-origin fetches work without CORS — defaults to the

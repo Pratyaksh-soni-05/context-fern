@@ -41,6 +41,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join, sep as SEP } from "node:path";
+import { checkUiContent } from "./ui-content-check";
 
 const WIN = process.platform === "win32";
 const EXE = WIN ? ".exe" : "";
@@ -578,6 +579,30 @@ if (daemonLines.length !== 1)
 else if (!daemonLines[0]?.startsWith(`${daemonPid} `))
   fail(
     `the one running daemon is not the pid daemon.json names (${daemonPid})`,
+  );
+// The installed daemon serves a real UI: the built page and every script,
+// stylesheet and font it names, not the "not built yet" placeholder (also a
+// 200). The binary under test is the registry's, so this is the shipped artifact.
+step("ui served by the installed daemon");
+let daemonPort = 0;
+for (const f of infos) {
+  try {
+    daemonPort =
+      Number(
+        (JSON.parse(readFileSync(f, "utf-8")) as { port?: number }).port ?? 0,
+      ) || daemonPort;
+  } catch {}
+}
+if (daemonPort === 0) fail("daemon.json has no readable port");
+const uiSummary: string[] = [];
+const uiProblems = await checkUiContent(
+  `http://127.0.0.1:${daemonPort}`,
+  uiSummary,
+);
+for (const line of uiSummary) console.log(`  ${line}`);
+if (uiProblems.length > 0)
+  fail(
+    `the installed daemon's UI is wrong:${NEWLINE}${uiProblems.join(NEWLINE)}`,
   );
 const stop = run(installed, ["daemon", "stop"], { cwd: project });
 console.log(stop.stdout.trim());
