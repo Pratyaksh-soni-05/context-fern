@@ -210,3 +210,22 @@ test("honestly notes strays that exist (per strayCount) but aren't in the capped
     screen.getByText("4 more — see List for the complete history"),
   ).toBeDefined();
 });
+
+test("the token figure is labelled as an estimate, not as context the model saw", () => {
+  render(
+    <Inspector
+      projectPath="/repo"
+      fronds={[frond()]}
+      leaflets={[leaflet({ turn: 1, tokenCount: 42 })]}
+      strayCount={0}
+      rootsUsed={0}
+      selection={{ kind: "leaflet", turn: 1 }}
+      onSelect={() => {}}
+      onUndo={() => {}}
+      undoBusy={false}
+    />,
+  );
+  expect(screen.getByText("prompt size")).toBeDefined();
+  expect(screen.getByText("~42 tokens (estimate)")).toBeDefined();
+  expect(screen.queryByText("context this turn")).toBeNull();
+});
