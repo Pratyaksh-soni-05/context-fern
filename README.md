@@ -115,6 +115,7 @@ The code is a Bun and TypeScript monorepo with a Python benchmark.
 bun install              # install workspace dependencies
 bun run test             # TypeScript tests and the benchmark's pytest
 bun run test:e2e         # build the UI, then the browser tests
-bun run dev              # daemon and UI in watch mode
-bun run build            # compile the binary for this OS
+bun run --cwd packages/ui dev     # the UI's dev server
+bun run demo             # open the UI on a throwaway synthetic project
+bun build packages/cli/src/index.ts --compile --outfile dist/context-fern   # compile the binary for this OS
 ```

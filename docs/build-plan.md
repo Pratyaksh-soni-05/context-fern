@@ -205,7 +205,7 @@ Claude Code writes most of the code; Pratyaksh owns the spec, the architecture, 
 **CLAUDE.md, the rules Claude Code reads every session** (full file is in the starter kit)
 
 - What this is, in one paragraph, and the link to `docs/spec.md`.
-- Stack and commands: `bun install`, `bun test`, `bun run dev`, `uv run bench smoke`.
+- Stack and commands: `bun install`, `bun run test`, `bun run --cwd packages/ui dev`, `uv run --project bench pytest` (the commands that exist are listed in `CLAUDE.md`; there is no `bench smoke`).
 - Architecture rules: `core` is pure; only `daemon` touches the network; only `store` touches disk.
 - Accountability rules: any function that changes what the model sees must call `journal.record()` with action, signal, confidence and token delta; every action has an inverse registered for `undo`.
 - Cache rules: never put per-branch content in the system prompt; branch message lists are append-only; volatile content goes in the last user turn.
