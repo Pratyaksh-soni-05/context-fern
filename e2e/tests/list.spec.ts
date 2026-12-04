@@ -22,7 +22,7 @@ test("List view: every seeded leaflet renders as a row with real turn, frond, ki
   await expect(header.getByText("frond")).toBeVisible();
   await expect(header.getByText("kind")).toBeVisible();
   await expect(header.getByText("prompt")).toBeVisible();
-  await expect(header.getByText("context")).toBeVisible();
+  await expect(header.getByText("size (est.)")).toBeVisible();
   await expect(header.getByText("basis")).toBeVisible();
 
   // The fixture's 13-turn plan yields 12 leaflets (one turn is a merge,
