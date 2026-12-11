@@ -50,8 +50,9 @@ A new user in an existing project starts with an empty fern: just the stem and n
 Deciding automatically where a turn belongs is not reliable enough yet, so Context Fern does not do it.
 
 - You start and switch fronds yourself.
-- In `suggest` mode it proposes a new frond or a stray only when the suggestion clears a precision bar, and below that bar the turn stays on the active frond until you route it.
+- In `suggest` mode it proposes a stray only when the suggestion clears a precision bar, and below that bar the turn stays on the active frond until you route it. It does not propose a new frond unless you turn that on (below): measured on spliced data it was right about one time in ten.
 - A suggestion to go back to an earlier frond is always shown, and it too waits for `/fern switch`.
+- To get the "new frond?" suggestion back, put `new_frond = true` under `[suggestions]` in `.fern/config.toml`. A config without that line keeps it off. `/fern new <name>` always works.
 - Every turn you do not route stays on the active frond. Starting a frond, switching or setting a stray aside happens only when you say so.
 
 The measurements behind this are below.
@@ -89,7 +90,7 @@ What this says:
 - Cue phrases carry most of what it finds: cue phrases alone average F1 0.051 and embeddings alone 0.000, against 0.275 for the full router.
 - On a 471-turn sample chosen to over-represent topic changes (not the natural mix), in the day-30 report, Stage 0 alone scored F1 0.615 for a new frond, 0.398 for return and 0.484 for stray. The second-stage local-model router, which is not connected to the running product, was estimated at 0.643, 0.404 and 0.515 at its best setting (an estimate from simulated confidence bands, not a real run).
 - A blind judge (Claude, shown 120 turns without the answers) scores F1 0.832 on finding a new frond, so the task can be learned; the router is not there.
-- The day-30 bar was within 0.05 of that ceiling, or 0.782. The best result was 0.643, so that bar is missed (**FAIL**) and automatic routing stays off. The suggestion bars the product ships with were measured on spliced data only: precision 0.87 for a new frond at recall 0.41, and 0.88 for a stray at recall 0.50.
+- The day-30 bar was within 0.05 of that ceiling, or 0.782. The best result was 0.643, so that bar is missed (**FAIL**) and automatic routing stays off. The stray suggestion bar the product ships with was measured on spliced data only: precision 0.88 at recall 0.50. The "new frond?" suggestion is off by default: on spliced data, over 295 distinct prompts, its precision was 0.105 and its recall 0.039, with 0.67 false suggestions per 100 turns (`docs/decisions.md`, 2026-12-11).
 
 ReplayBench, the scrubber and the scoring code are in [`bench/`](bench/), so you can check how these numbers were made.
 

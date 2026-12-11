@@ -76,6 +76,12 @@ export interface BriefsConfig {
   recordReplyGist: boolean;
 }
 
+/** Which suggestions the daemon may show. Routing decisions are unchanged; this only gates what is displayed. */
+export interface SuggestionsConfig {
+  /** Show the "new frond?" suggestion. Off by default: measured precision on spliced data was 0.105 (docs/decisions.md). A stray and a return are still suggested. */
+  newFrond: boolean;
+}
+
 export interface RouterConfig {
   thresholds: RouterThresholds;
   weights: RouterWeights;
@@ -83,6 +89,7 @@ export interface RouterConfig {
   escalation: EscalationConfig;
   suggestionPrecision: SuggestionPrecisionConfig;
   briefs: BriefsConfig;
+  suggestions: SuggestionsConfig;
 }
 
 export interface FrondSignal {

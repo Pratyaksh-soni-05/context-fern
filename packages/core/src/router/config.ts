@@ -6,6 +6,7 @@ import type {
   RouterThresholds,
   RouterWeights,
   SuggestionPrecisionConfig,
+  SuggestionsConfig,
 } from "./types";
 
 /** Partial<RouterConfig> only makes the top-level fields optional, not the
@@ -17,6 +18,7 @@ export interface PartialRouterConfig {
   escalation?: Partial<EscalationConfig>;
   suggestionPrecision?: Partial<SuggestionPrecisionConfig>;
   briefs?: Partial<BriefsConfig>;
+  suggestions?: Partial<SuggestionsConfig>;
 }
 
 /**
@@ -64,6 +66,12 @@ export const DEFAULT_CONFIG: RouterConfig = {
   briefs: {
     recordReplyGist: true,
   },
+  // OFF: on spliced data the "new frond?" suggestion had precision 0.105 and
+  // recall 0.039, 0.67 false suggestions per 100 turns. A config that does
+  // not name this key gets this value. See docs/decisions.md, 2026-12-11.
+  suggestions: {
+    newFrond: false,
+  },
 };
 
 /** Core stays pure (no fs) — callers read the TOML file and pass the parsed
@@ -86,5 +94,6 @@ export function mergeConfig(partial: PartialRouterConfig = {}): RouterConfig {
       ...partial.suggestionPrecision,
     },
     briefs: { ...DEFAULT_CONFIG.briefs, ...partial.briefs },
+    suggestions: { ...DEFAULT_CONFIG.suggestions, ...partial.suggestions },
   };
 }

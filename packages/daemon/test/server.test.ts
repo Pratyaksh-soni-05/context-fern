@@ -7,7 +7,11 @@ import { FakeEmbedder } from "@context-fern/embed";
 import { readBrief, writeBriefSections } from "@context-fern/store";
 import { closeAllProjects, getOrOpenProject } from "../src/project-registry";
 import { type DaemonHandle, startDaemon, TOKEN_HEADER } from "../src/server";
-import { type TempDir, withTempProjectDir } from "./test-helpers";
+import {
+  enableNewFrondSuggestions,
+  type TempDir,
+  withTempProjectDir,
+} from "./test-helpers";
 
 let fakeHome: string;
 let originalFernHome: string | undefined;
@@ -214,6 +218,7 @@ test("the '? ' prefix marks the current prompt stray immediately", async () => {
 });
 
 test("a bare /fern new accepts the pending suggestion using its proposed name", async () => {
+  await enableNewFrondSuggestions(projectDir?.path ?? "");
   // A prompt whose cue phrase clears the "new" display bar every time, independent of embeddings.
   const prompted = await post(
     "/prompt",
@@ -234,6 +239,7 @@ test("a bare /fern new accepts the pending suggestion using its proposed name", 
 });
 
 test("accepting a pending suggestion reclassifies the ORIGINAL triggering prompt — not a disconnected synthetic leaflet, and not also recorded as a stray 'continue' on the stem", async () => {
+  await enableNewFrondSuggestions(projectDir?.path ?? "");
   await post(
     "/prompt",
     projectBody({ prompt: "switching to set up the docker build pipeline" }),
@@ -272,6 +278,7 @@ test("accepting a pending suggestion reclassifies the ORIGINAL triggering prompt
 });
 
 test("a later plain prompt's suggestion replaces (expires) an earlier pending one", async () => {
+  await enableNewFrondSuggestions(projectDir?.path ?? "");
   await post(
     "/prompt",
     projectBody({ prompt: "switching to set up the docker build pipeline" }),
@@ -377,6 +384,7 @@ test("four prompts plus one /fern new is five leaflets, and fern status says one
 });
 
 test("accepting a suggestion deterministically fills the new brief's Goal from the real triggering prompt, no model call", async () => {
+  await enableNewFrondSuggestions(projectDir?.path ?? "");
   await post(
     "/prompt",
     projectBody({ prompt: "switching to set up the docker build pipeline" }),
@@ -993,4 +1001,49 @@ test("GET /search with an empty query returns no results, not every brief", asyn
   );
   expect(res.status).toBe(200);
   expect(res.json.results).toEqual([]);
+});
+
+test("by default a cue phrase gets no 'new frond?' suggestion; a stray and a manual /fern new still work", async () => {
+  const prompted = await post(
+    "/prompt",
+    projectBody({ prompt: "switching to set up the docker build pipeline" }),
+  );
+  expect(prompted.status).toBe(200);
+  expect(prompted.json.suggestion).toBeUndefined();
+  expect(String(prompted.json.receipt)).not.toContain("new frond?");
+
+  const bare = await post("/prompt", projectBody({ prompt: "/fern new" }));
+  expect(bare.status).toBe(400); // nothing pending to accept
+
+  const named = await post(
+    "/prompt",
+    projectBody({ prompt: "/fern new docker-build" }),
+  );
+  expect(named.status).toBe(200);
+  expect(String(named.json.receipt)).toContain("docker-build");
+});
+
+test("a config written by an earlier init, with no [suggestions] section, gets no 'new frond?' suggestion either", async () => {
+  const { mkdir, writeFile } = await import("node:fs/promises");
+  await mkdir(join(projectDir?.path ?? "", ".fern"), { recursive: true });
+  await writeFile(
+    join(projectDir?.path ?? "", ".fern", "config.toml"),
+    "[suggestion_precision]\nnew = 0.88\nstray = 0.603\n\n[briefs]\nrecord_reply_gist = true\n",
+    "utf-8",
+  );
+  const prompted = await post(
+    "/prompt",
+    projectBody({ prompt: "switching to set up the docker build pipeline" }),
+  );
+  expect(prompted.json.suggestion).toBeUndefined();
+});
+
+test("[suggestions] new_frond = true brings the 'new frond?' suggestion back", async () => {
+  await enableNewFrondSuggestions(projectDir?.path ?? "");
+  const prompted = await post(
+    "/prompt",
+    projectBody({ prompt: "switching to set up the docker build pipeline" }),
+  );
+  expect(prompted.json.suggestion).toMatchObject({ action: "new" });
+  expect(String(prompted.json.receipt)).toContain("new frond?");
 });

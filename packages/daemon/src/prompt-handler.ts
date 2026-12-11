@@ -588,6 +588,7 @@ async function handlePlainPrompt(
   let suggestion: Suggestion | undefined;
   if (
     rawDecision.action === "new" &&
+    state.config.suggestions.newFrond &&
     clears(state.config.suggestionPrecision.new)
   ) {
     // Name proposal never runs on a short meta-question, even when an
