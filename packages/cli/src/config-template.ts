@@ -12,6 +12,7 @@ export function renderDefaultConfigToml(): string {
   const e = DEFAULT_CONFIG.escalation;
   const sp = DEFAULT_CONFIG.suggestionPrecision;
   const b = DEFAULT_CONFIG.briefs;
+  const sg = DEFAULT_CONFIG.suggestions;
 
   const strList = (xs: readonly string[]) =>
     `[${xs.map((x) => JSON.stringify(x)).join(", ")}]`;
@@ -47,6 +48,13 @@ high = ${e.high}
 [suggestion_precision]
 new = ${sp.new}
 stray = ${sp.stray}
+
+# Whether to show the "new frond?" suggestion. Off by default: on spliced
+# data it was right 1 time in 10 (precision 0.105). A stray and a return are
+# still suggested. Set to true to turn it back on; a config without this key
+# gets the default above. See docs/decisions.md, 2026-12-11.
+[suggestions]
+new_frond = ${sg.newFrond}
 
 # What a frond's brief file keeps next to each prompt in its Recent section.
 # Text stays in the brief file only — never in fern.db. Set to false to keep

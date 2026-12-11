@@ -13,7 +13,7 @@ import { DEFAULT_MODEL_ID, MODEL_FILE_SHA256 } from "@context-fern/embed";
 import { loadEmbedder } from "../src/embedder";
 import { closeAllProjects } from "../src/project-registry";
 import { type DaemonHandle, startDaemon, TOKEN_HEADER } from "../src/server";
-import { withTempProjectDir } from "./test-helpers";
+import { enableNewFrondSuggestions, withTempProjectDir } from "./test-helpers";
 
 let fakeHome: string;
 let originalFernHome: string | undefined;
@@ -218,6 +218,7 @@ test("files pass their checksum but the model will not load: degraded with the l
 test("degraded: a cue phrase suggests, a prompt that merely names unrelated files does not", async () => {
   const emptyCache = await mkdtemp(join(tmpdir(), "fern-no-model-"));
   const project = await withTempProjectDir();
+  await enableNewFrondSuggestions(project.path);
   daemon = await startDaemon({ firstPort: 0, modelCacheDir: emptyCache });
 
   const cue = await call("POST", "/prompt", {

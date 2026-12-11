@@ -30,6 +30,13 @@ high = 0.5
 new = 0.88
 stray = 0.603
 
+# Whether to show the "new frond?" suggestion. Off by default: on spliced
+# data it was right 1 time in 10 (precision 0.105). A stray and a return are
+# still suggested. Set to true to turn it back on; a config without this key
+# gets the default above. See docs/decisions.md, 2026-12-11.
+[suggestions]
+new_frond = false
+
 # What a frond's brief file keeps next to each prompt in its Recent section.
 # Text stays in the brief file only — never in fern.db. Set to false to keep
 # prompts only: no reply gist is then written. The gist is the first line of
