@@ -442,7 +442,15 @@ jobs:
           mkdir -p "$tmp/ui-browser-pkg"
           tar -xzf "$tgz" -C "$tmp/ui-browser-pkg"
           test -f "$tmp/ui-browser-pkg/package/context-fern.exe"
-          bunx playwright install chromium
+          # Playwright comes only from the workspace install (bun.lock pins one
+          # version); nothing is fetched from npm here, only the browser build.
+          pin="$(bun -e 'console.log(JSON.parse(require("fs").readFileSync("e2e/package.json","utf8")).devDependencies["@playwright/test"])')"
+          used="$(bun -e 'console.log(require("@playwright/test/package.json").version)')"
+          cli="$(bun run --cwd e2e playwright --version)"
+          echo "pinned $pin, script resolves $used, installer reports: $cli"
+          test "$used" = "$pin"
+          case "$cli" in *"$pin") ;; *) echo "playwright CLI is not $pin" >&2; exit 1 ;; esac
+          bun run --cwd e2e playwright install chromium
           bun run scripts/ui-browser-check.ts "$tmp/ui-browser-pkg/package/context-fern.exe" --shots "$tmp/ui-shots"
 
   # The Linux binary on glibc 2.28 (AlmaLinux 8), the floor measured from

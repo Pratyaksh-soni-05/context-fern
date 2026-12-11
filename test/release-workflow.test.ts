@@ -15,6 +15,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
+import { CLI_BINARY_NAME, NPM_PACKAGE } from "../packages/core/src/brand";
 
 const yml = readFileSync(
   join(import.meta.dir, "../.github/workflows/release.yml"),
@@ -387,13 +388,65 @@ test("both build jobs build and embed the UI before they compile, and the smoke 
   }
 });
 
-test("install-smoke drives the packed win-x64 binary's UI in a browser, on Windows only", () => {
+test("install-smoke drives the packed win-x64 binary's UI in a browser, on Windows only, with the pinned Playwright", () => {
   const j = job("install-smoke");
   const at = j.indexOf("- name: UI in a browser (Windows)");
   expect(at).toBeGreaterThan(-1);
-  const step = j.slice(at);
+  const rest = j.slice(at + 1);
+  const end = rest.search(/\n {6}- /);
+  const step = end < 0 ? rest : rest.slice(0, end);
   expect(step).toContain("if: runner.os == 'Windows'");
-  expect(step).toContain("context-fern-win-x64-");
-  expect(step).toContain("scripts/ui-browser-check.ts");
+  expect(step).not.toMatch(/^\s*permissions:/m);
+  expect(step).not.toContain("secrets.");
+  expect(step.toLowerCase()).not.toContain("registry");
   expect(step).not.toContain("bun build");
+  expect(step).not.toContain("bunx");
+  expect(step).toContain("bun run --cwd e2e playwright install chromium");
+  expect(step).toContain("scripts/ui-browser-check.ts");
+  // The step runs after the three install kinds.
+  for (const kind of ["npm", "pip", "uvx"]) {
+    const k = j.indexOf(`--kind ${kind} `);
+    expect(k).toBeGreaterThan(-1);
+    expect(k).toBeLessThan(at);
+  }
+  // Windows only: no other step in the job carries a Windows-only if for the browser check.
+  expect(j.split("scripts/ui-browser-check.ts").length - 1).toBe(1);
+});
+
+test("the browser step's names are what brand.ts and the packaging produce", () => {
+  const j = job("install-smoke");
+  const packNpm = readFileSync(
+    join(import.meta.dir, "../scripts/pack-npm.ts"),
+    "utf-8",
+  );
+  // npm names a scoped package's tarball <scope>-<name>-<version>.tgz.
+  const scoped = packNpm.match(/pkg\.name = `@([a-z-]+)\/\$\{target\}`/);
+  expect(scoped).not.toBeNull();
+  expect(scoped?.[1]).toBe(NPM_PACKAGE);
+  expect(j).toContain(`packages/npm/${NPM_PACKAGE}-win-x64-*.tgz`);
+  expect(j).toContain(`package/${CLI_BINARY_NAME}.exe`);
+  // The release build compiles that same file name for Windows.
+  const rel = readFileSync(
+    join(import.meta.dir, "../.github/workflows/release.yml"),
+    "utf-8",
+  );
+  expect(rel).toContain(`--outfile dist/${CLI_BINARY_NAME}\${{ matrix.ext }}`);
+  expect(rel).toContain(
+    '"target":"win-x64","runs-on":"windows-latest","ext":".exe"',
+  );
+});
+
+test("one Playwright version: e2e pins it and bun.lock holds only that", () => {
+  const pin = JSON.parse(
+    readFileSync(join(import.meta.dir, "../e2e/package.json"), "utf-8"),
+  ).devDependencies["@playwright/test"] as string;
+  expect(pin).toMatch(/^\d+\.\d+\.\d+$/);
+  const lock = readFileSync(join(import.meta.dir, "../bun.lock"), "utf-8");
+  for (const name of ["@playwright/test", "playwright", "playwright-core"]) {
+    const versions = [
+      ...lock.matchAll(new RegExp(`"${name}@([^"]+)"`, "g")),
+    ].map((m) => m[1]);
+    expect(versions.length).toBeGreaterThan(0);
+    expect(new Set(versions)).toEqual(new Set([pin]));
+  }
 });
