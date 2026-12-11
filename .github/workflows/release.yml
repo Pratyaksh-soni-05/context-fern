@@ -426,6 +426,24 @@ jobs:
         timeout-minutes: 8
         run: bun run scripts/install-smoke.ts --kind uvx --packages packages
 
+      # The shipped win-x64 binary's UI in a real browser (no placeholder, no
+      # console error, CSP, fonts, the code exchange, the views). Windows only:
+      # the binary that rc.3 shipped without a UI was a Windows one too, and
+      # one OS keeps this job short. The binary is the one in the npm package
+      # this run packed, not a build from source.
+      - name: UI in a browser (Windows)
+        if: runner.os == 'Windows'
+        timeout-minutes: 8
+        shell: bash
+        run: |
+          set -euo pipefail
+          tgz="$(ls packages/npm/context-fern-win-x64-*.tgz)"
+          mkdir -p "$RUNNER_TEMP/ui-browser-pkg"
+          tar -xzf "$tgz" -C "$RUNNER_TEMP/ui-browser-pkg"
+          test -f "$RUNNER_TEMP/ui-browser-pkg/package/context-fern.exe"
+          bunx playwright install chromium
+          bun run scripts/ui-browser-check.ts "$RUNNER_TEMP/ui-browser-pkg/package/context-fern.exe" --shots "$RUNNER_TEMP/ui-shots"
+
   # The Linux binary on glibc 2.28 (AlmaLinux 8), the floor measured from
   # the shipped files: the Bun binary needs 2.17, the bundled ONNX Runtime
   # library 2.28. `fern new` loads the real model through that library.

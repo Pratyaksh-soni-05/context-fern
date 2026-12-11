@@ -386,3 +386,14 @@ test("both build jobs build and embed the UI before they compile, and the smoke 
     expect(smoke).toBeGreaterThan(compile);
   }
 });
+
+test("install-smoke drives the packed win-x64 binary's UI in a browser, on Windows only", () => {
+  const j = job("install-smoke");
+  const at = j.indexOf("- name: UI in a browser (Windows)");
+  expect(at).toBeGreaterThan(-1);
+  const step = j.slice(at);
+  expect(step).toContain("if: runner.os == 'Windows'");
+  expect(step).toContain("context-fern-win-x64-");
+  expect(step).toContain("scripts/ui-browser-check.ts");
+  expect(step).not.toContain("bun build");
+});
