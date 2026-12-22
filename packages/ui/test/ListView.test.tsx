@@ -66,7 +66,7 @@ test("renders the column header and a real leaflet row", async () => {
   expect(screen.getByText("frond")).toBeDefined();
   expect(screen.getByText("kind")).toBeDefined();
   expect(screen.getByText("prompt")).toBeDefined();
-  expect(screen.getByText("context")).toBeDefined();
+  expect(screen.getByText("size (est.)")).toBeDefined();
   expect(screen.getByText("basis")).toBeDefined();
 
   await waitFor(() => {

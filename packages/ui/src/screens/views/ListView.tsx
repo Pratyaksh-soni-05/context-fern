@@ -17,7 +17,8 @@ import "./ListView.css";
 const PAGE_SIZE = 50;
 // Presentational only — real isolate-mode context-payload accounting
 // isn't built yet (the ctx-kept-out stat tile says "n/a" for the same
-// reason); tokenCount itself is real, this just scales it into a
+// reason); tokenCount is an estimate (prompt length / 4, see
+// daemon/src/prompt-util.ts), and this scales it into a
 // handful of filled/empty cells rather than claiming a precise figure.
 const CONTEXT_CELLS = 12;
 const TOKENS_PER_CELL = 200;
@@ -82,7 +83,7 @@ export function ListView({
         <span>frond</span>
         <span>kind</span>
         <span>prompt</span>
-        <span>context</span>
+        <span>size (est.)</span>
         <span>basis</span>
       </div>
       {error && (
@@ -142,7 +143,7 @@ export function ListView({
               <span
                 className="list-view__context"
                 role="img"
-                aria-label={`${l.tokenCount} tokens`}
+                aria-label={`about ${l.tokenCount} tokens (estimate)`}
               >
                 {Array.from({ length: CONTEXT_CELLS }, (_, i) => {
                   const on = i < filled;
