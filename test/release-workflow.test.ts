@@ -372,3 +372,17 @@ test("ci.yml uses the same checkout and a Node 24 setup-uv, and keeps its two re
   expect(ci).toContain("os: [ubuntu-latest, windows-latest]");
   expect(ci).not.toMatch(/^ {4}name:/m);
 });
+
+test("both build jobs build and embed the UI before they compile, and the smoke test runs after the compile", () => {
+  for (const name of ["build", "build-arm64"]) {
+    const j = job(name);
+    const build = j.indexOf("bun run --cwd packages/ui build");
+    const embed = j.indexOf("bun run scripts/embed-ui.ts");
+    const compile = j.indexOf("--compile");
+    const smoke = j.indexOf("scripts/smoke-test.ts");
+    expect(build).toBeGreaterThan(-1);
+    expect(embed).toBeGreaterThan(build);
+    expect(compile).toBeGreaterThan(embed);
+    expect(smoke).toBeGreaterThan(compile);
+  }
+});

@@ -6,7 +6,7 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { serveUiAsset } from "../src/ui-assets";
+import { serveEmbeddedUi, serveUiAsset } from "../src/ui-assets";
 
 let distDir: string | undefined;
 
@@ -97,4 +97,55 @@ test("a Windows absolute-looking segment can't override the dist base", async ()
   const dist = await freshDist();
   const res = await serveUiAsset("/ui/C:\\Windows\\system.ini", dist);
   expect(res.status).toBe(404);
+});
+
+// What a compiled binary serves: the files embedded at build time, never disk
+// and never the "not built yet" page. See scripts/embed-ui.ts.
+const embeddedFiles = new Map<string, Uint8Array>([
+  ["index.html", new TextEncoder().encode('<div id="root"></div>')],
+  ["assets/app.js", new TextEncoder().encode("console.log(1)")],
+  ["fonts/a.woff2", new Uint8Array([0, 1, 2, 3])],
+]);
+
+test("embedded: /ui and /ui/ serve index.html with the CSP, assets get their content type and no CSP", async () => {
+  for (const path of ["/ui", "/ui/"]) {
+    const res = serveEmbeddedUi(path, embeddedFiles);
+    expect(res.status).toBe(200);
+    expect(await res.text()).toContain('id="root"');
+    expect(res.headers.get("content-type")).toContain("text/html");
+    expect(res.headers.get("content-security-policy")).toContain(
+      "default-src 'self'",
+    );
+  }
+  const js = serveEmbeddedUi("/ui/assets/app.js", embeddedFiles);
+  expect(js.headers.get("content-type")).toContain("javascript");
+  expect(js.headers.get("content-security-policy")).toBeNull();
+  expect(js.headers.get("x-content-type-options")).toBe("nosniff");
+  const font = serveEmbeddedUi("/ui/fonts/a.woff2", embeddedFiles);
+  expect(font.headers.get("content-type")).toBe("font/woff2");
+  expect([...new Uint8Array(await font.arrayBuffer())]).toEqual([0, 1, 2, 3]);
+});
+
+test("embedded: an unknown asset is a 404, never the placeholder or index.html", async () => {
+  const res = serveEmbeddedUi("/ui/assets/missing.js", embeddedFiles);
+  expect(res.status).toBe(404);
+  expect(await res.text()).not.toContain("built yet");
+});
+
+for (const path of [
+  "/ui/../secret.txt",
+  "/ui/%2e%2e/secret.txt",
+  "/ui/assets/../../secret.txt",
+  "/ui/..secret.txt",
+  "/ui/%zz",
+]) {
+  test(`embedded: rejects ${path}`, () => {
+    expect(serveEmbeddedUi(path, embeddedFiles).status).toBe(404);
+  });
+}
+
+test("embedded: a path that only normalises into the map still resolves, one that leaves it does not", () => {
+  expect(
+    serveEmbeddedUi("/ui/assets/../index.html", embeddedFiles).status,
+  ).toBe(200);
 });
