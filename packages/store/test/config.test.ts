@@ -44,8 +44,38 @@ test("a well-formed TOML file overrides thresholds, cues and suggestion_precisio
   expect(config.thresholds.newMax).toBe(DEFAULT_CONFIG.thresholds.newMax);
 });
 
+test("new_frond suggestions are off by default, and a config that does not name the key (every config an earlier init wrote) gets the default", async () => {
+  expect(DEFAULT_CONFIG.suggestions.newFrond).toBe(false);
+  dir = await withTempFernDir();
+  const path = join(dir.path, "config.toml");
+  await Bun.write(
+    path,
+    "[suggestion_precision]\nnew = 0.88\nstray = 0.603\n\n[briefs]\nrecord_reply_gist = true\n",
+  );
+  const config = await loadFernConfig(path);
+  expect(config.suggestions.newFrond).toBe(false);
+});
+
+test("[suggestions] new_frond = true turns the new-frond suggestion back on", async () => {
+  dir = await withTempFernDir();
+  const path = join(dir.path, "config.toml");
+  await Bun.write(path, "[suggestions]\nnew_frond = true\n");
+  const config = await loadFernConfig(path);
+  expect(config.suggestions.newFrond).toBe(true);
+});
+
 const invalidCases: { name: string; toml: string; messageContains: string }[] =
   [
+    {
+      name: "a non-boolean new_frond",
+      toml: '[suggestions]\nnew_frond = "yes"\n',
+      messageContains: "suggestions.new_frond",
+    },
+    {
+      name: "unknown suggestions key",
+      toml: "[suggestions]\nstray = true\n",
+      messageContains: "suggestions.stray",
+    },
     {
       name: "unknown top-level section",
       toml: "[nonsense]\nfoo = 1\n",

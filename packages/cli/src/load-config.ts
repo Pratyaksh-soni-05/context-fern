@@ -47,6 +47,12 @@ function toSuggestionPrecision(
   return out;
 }
 
+function toSuggestions(raw: Record<string, unknown> | undefined): {
+  newFrond?: boolean;
+} {
+  return typeof raw?.new_frond === "boolean" ? { newFrond: raw.new_frond } : {};
+}
+
 /** core stays pure (no fs) — this is the one place a TOML path gets read. */
 export async function loadConfig(path?: string): Promise<RouterConfig> {
   if (!path) return mergeConfig();
@@ -55,10 +61,12 @@ export async function loadConfig(path?: string): Promise<RouterConfig> {
     thresholds?: Record<string, unknown>;
     escalation?: Record<string, unknown>;
     suggestion_precision?: Record<string, unknown>;
+    suggestions?: Record<string, unknown>;
   };
   return mergeConfig({
     thresholds: toCamelThresholds(parsed.thresholds),
     escalation: toEscalation(parsed.escalation),
     suggestionPrecision: toSuggestionPrecision(parsed.suggestion_precision),
+    suggestions: toSuggestions(parsed.suggestions),
   });
 }

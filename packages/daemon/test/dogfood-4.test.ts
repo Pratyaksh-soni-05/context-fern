@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { closeAllProjects } from "../src/project-registry";
 import { type DaemonHandle, startDaemon, TOKEN_HEADER } from "../src/server";
-import { withTempProjectDir } from "./test-helpers";
+import { enableNewFrondSuggestions, withTempProjectDir } from "./test-helpers";
 
 let fakeHome: string;
 let emptyCache: string;
@@ -84,6 +84,7 @@ async function briefTexts(projectPath: string): Promise<string[]> {
 
 test("a cue phrase's suggestion is named from the topic words and shows no number", async () => {
   const project = await withTempProjectDir();
+  await enableNewFrondSuggestions(project.path);
   daemon = await startDaemon({ firstPort: 0, modelCacheDir: emptyCache });
   await turn(project.path, "fix the login bug in the auth module");
 
