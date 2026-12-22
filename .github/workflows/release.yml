@@ -118,6 +118,15 @@ jobs:
       - name: verify dependency patches (fails, not warns, if a bump dropped one)
         run: bun test packages/embed/test/patches-verified.test.ts
 
+      # The compiled binary serves its UI from a copy embedded at build time. A
+      # missing or empty packages/ui/dist fails these steps, so a release can
+      # never ship a binary whose `fern ui` shows the "not built yet" page.
+      - name: build the UI
+        run: bun run --cwd packages/ui build
+
+      - name: embed the UI in the binary (fails if the build output is missing or empty)
+        run: bun run scripts/embed-ui.ts
+
       - name: compile context-fern
         run: bun build packages/cli/src/index.ts --compile --outfile dist/context-fern${{ matrix.ext }}
 
@@ -183,6 +192,15 @@ jobs:
 
       - name: verify dependency patches (fails, not warns, if a bump dropped one)
         run: bun test packages/embed/test/patches-verified.test.ts
+
+      # The compiled binary serves its UI from a copy embedded at build time. A
+      # missing or empty packages/ui/dist fails these steps, so a release can
+      # never ship a binary whose `fern ui` shows the "not built yet" page.
+      - name: build the UI
+        run: bun run --cwd packages/ui build
+
+      - name: embed the UI in the binary (fails if the build output is missing or empty)
+        run: bun run scripts/embed-ui.ts
 
       - name: compile context-fern
         run: bun build packages/cli/src/index.ts --compile --outfile dist/context-fern

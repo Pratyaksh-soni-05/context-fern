@@ -143,8 +143,8 @@ function buildDetail(
           v: `${l.kind ?? "continue"} · ${l.confidence !== null ? `confidence ${l.confidence.toFixed(2)}` : (l.basis ?? "no score")}`,
         },
         {
-          k: "context this turn",
-          v: `${l.tokenCount} tokens${l.isStray ? " · answered without touching any frond" : ""}`,
+          k: "prompt size",
+          v: `~${l.tokenCount} tokens (estimate)${l.isStray ? " · answered without touching any frond" : ""}`,
         },
         { k: "files touched", v: String(l.filesTouchedCount) },
       ],
