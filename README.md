@@ -9,7 +9,7 @@ No account, no hosted service, no telemetry on your content. Apache-2.0.
 ## What it does today
 
 - **Keeps a brief per topic.** Each frond has a markdown brief in `.fern/fronds/`. In `suggest` mode, after `/clear` or compaction, the active frond's brief is handed back to the model on the next turn.
-- **You route, it suggests.** Starting a new frond, switching back, and setting a question aside as a stray are things you do with `/fern new`, `/fern switch` and `/fern stray` (or the `?` prefix). Context Fern shows a suggestion to start a frond or set a stray aside only when it is confident enough, and it never starts a frond, switches frond or sets a stray aside until you say so. See [Routing is manual-first](#routing-is-manual-first).
+- **You route, it suggests.** Starting a new frond, switching back, and setting a question aside as a stray are things you do with `/fern new`, `/fern switch` and `/fern stray` (or the `?` prefix). Context Fern shows a suggestion to set a stray aside only when it is confident enough (a "new frond?" suggestion is off unless you turn it on), and it never starts a frond, switches frond or sets a stray aside until you say so. See [Routing is manual-first](#routing-is-manual-first).
 - **Logs every decision.** Each routing decision and each mode change is written to the journal with the action, the signals behind it and its confidence. `fern undo` reverses the last routing decision (plain turns that stayed on the frond are never undone). A mode change is journaled but not undone by `fern undo`; the receipt names the `fern mode` command that goes back.
 - **Shows the fern.** `fern ui` opens a local page with the Fern, List and Categories views and an inspector for any leaflet. Token figures in it are estimates (prompt length divided by four), not what the model was sent.
 - **Works offline.** Observe and suggest mode run with the embedding model that ships in the package, and make no API calls. (A second-stage router that asks a local Ollama model exists only in the replay and benchmark tools. It is not connected to the running product in this release.)
@@ -65,7 +65,7 @@ The measurements behind this are below.
 | suggest | Unchanged, plus one line naming the active frond, its goal and where its brief lives. After `/clear`, compaction, resume or fork it also restores the stem brief and the active frond's brief, quoted and secret-filtered, up to about 8 KB. The model can also look up briefs through three read-only tools; two of them (`frond_search`, `frond_recall`) return brief text as stored, without the filter, and are refused in observe mode, and the third (`frond_list`) returns only frond names and counts. The default. | Available |
 | isolate | Would send the model only the stem and the active frond. | Planned, not in this release |
 
-Isolate mode would need a proxy between Claude Code and your model provider. That proxy does not exist yet, so nothing in this release changes how much context is sent, and Context Fern makes no claim about saving tokens or cost. The decision journal has token and cache columns, but this release leaves them at 0 and empty: it records no token savings and no cache impact. `fern mode isolate`, `/fern mode isolate` and the daemon's `POST /mode` all answer "isolate mode is not available in this release"; the command exits 1 and nothing is started or changed.
+Isolate mode would need a proxy between Claude Code and your model provider. That proxy does not exist yet, so nothing in this release changes how much context is sent, and Context Fern makes no claim about saving tokens or cost. The decision journal has token and cache columns, but this release leaves them at 0 and null: it records no token savings and no cache impact. `fern mode isolate`, `/fern mode isolate` and the daemon's `POST /mode` all answer "isolate mode is not available in this release"; the command exits 1 and nothing is started or changed.
 
 ## How well does the router work?
 
@@ -116,6 +116,7 @@ The code is a Bun and TypeScript monorepo with a Python benchmark.
 bun install              # install workspace dependencies
 bun run test             # TypeScript tests and the benchmark's pytest
 bun run test:e2e         # build the UI, then the browser tests
-bun run dev              # daemon and UI in watch mode
-bun run build            # compile the binary for this OS
+bun run --cwd packages/ui dev     # the UI's dev server
+bun run demo             # open the UI on a throwaway synthetic project
+bun build packages/cli/src/index.ts --compile --outfile dist/context-fern   # compile the binary for this OS
 ```
