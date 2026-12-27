@@ -26,6 +26,7 @@ import { type InstallLayout, installLayout } from "./layout";
 import {
   type InstallManifest,
   type ManifestFile,
+  type PathEdit,
   type PendingDelete,
   readManifest,
   sha256File,
@@ -38,11 +39,17 @@ import {
   isOnPath,
   PATH_NOTIFICATION_NOTE,
   pathFixCommand,
+  persistedPathHas,
   RC_BEGIN,
   RC_END,
   shellRcFile,
 } from "./path-setup";
-import { type CommandRunner, setUpPlugin } from "./plugin-setup";
+import {
+  type CommandRunner,
+  defaultRunner,
+  pluginInstalled,
+  setUpPlugin,
+} from "./plugin-setup";
 import type { LeftAlone } from "./safe-remove";
 
 export interface GlobalInitDeps {
@@ -58,6 +65,11 @@ export interface GlobalInitDeps {
   now: () => Date;
   modelCacheDir: string;
   addToWindowsPath: typeof addToWindowsUserPath;
+  /** Is the PATH edit init recorded still in the persisted user PATH (the registry, or the rc file's block)? undefined: could not be read. Never this process's own PATH. */
+  hasPersistedPath: (
+    dir: string,
+    edit: PathEdit,
+  ) => Promise<boolean | undefined>;
 }
 
 export function realDeps(): GlobalInitDeps {
@@ -73,10 +85,20 @@ export function realDeps(): GlobalInitDeps {
     now: () => new Date(),
     modelCacheDir: modelCacheDir(),
     addToWindowsPath: addToWindowsUserPath,
+    hasPersistedPath: persistedPathHas,
   };
 }
 
 const say = (line: string) => `${CLI_NAME} ▸ ${line}`;
+
+/** Whether Claude Code lists the plugin right now (what `doctor` checks); undefined if `claude` is missing or its list cannot be read. */
+async function liveInstalled(
+  deps: GlobalInitDeps,
+): Promise<boolean | undefined> {
+  const claude = deps.which("claude");
+  if (claude === null) return undefined;
+  return pluginInstalled(claude, deps.runner ?? defaultRunner);
+}
 
 async function listFiles(dir: string): Promise<string[]> {
   const out: string[] = [];
@@ -232,7 +254,29 @@ export async function runGlobalInit(
 
   // 3. PATH — never silently, and --yes alone does not edit it.
   const haveBinary = installedBinary || !noInstall;
-  const onPath = isOnPath(layout.binDir, env, platform);
+  // The manifest's record that init edited PATH is only a claim: an uninstall
+  // that could not finish keeps it, and so does a PATH changed by hand. Trust
+  // it only while the persisted PATH (not this process's, which a terminal
+  // opened earlier does not reflect) still has the directory; otherwise drop
+  // it and let the edit below run again, with the same consent as a first one.
+  let staleRecord = false;
+  if (pathEdit !== null) {
+    const persisted = await deps.hasPersistedPath(layout.binDir, pathEdit);
+    if (persisted === false) {
+      log(
+        say(
+          `${layout.binDir} is no longer in ${
+            pathEdit.kind === "windows-user-path"
+              ? "your user PATH"
+              : `the PATH block in ${pathEdit.file}`
+          }, although an earlier init recorded adding it`,
+        ),
+      );
+      pathEdit = null;
+      staleRecord = true;
+    }
+  }
+  const onPath = !staleRecord && isOnPath(layout.binDir, env, platform);
   if (haveBinary || pathEdit !== null) {
     if (onPath) {
       log(say(`${layout.binDir} is on your PATH`));
@@ -321,9 +365,22 @@ export async function runGlobalInit(
   // 4. The Claude Code plugin, through the user's own `claude` CLI.
   if (flags["no-plugin"] === "true" || flags.no === "true") {
     log(say("skipped the Claude Code plugin"));
-  } else if (plugin?.method === "claude-cli") {
+  } else if (
+    plugin?.method === "claude-cli" &&
+    (await liveInstalled(deps)) === true
+  ) {
     log(say("the Claude Code plugin is already installed"));
   } else {
+    if (plugin?.method === "claude-cli") {
+      // The manifest says it was installed, Claude Code does not list it (or
+      // would not say): the manifest is stale, so install it again.
+      log(
+        say(
+          "the Claude Code plugin is not installed in Claude Code, although an earlier init recorded installing it",
+        ),
+      );
+      plugin = null;
+    }
     const consent =
       flags.yes === "true" ||
       (deps.interactive &&

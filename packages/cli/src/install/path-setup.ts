@@ -138,6 +138,91 @@ if ($env:FERN_PATH_BROADCAST -ne '0') {
 Write-Output "added|$kind|$broadcast"
 `;
 
+// Read-only twin of the add script: is `dir` in the persisted user PATH
+// (the registry), whatever this process's own PATH says? Same comparison as
+// the add script, so what it calls present is what an add would call "already".
+// Nothing is written and nothing is broadcast.
+export const WINDOWS_PATH_CHECK_SCRIPT = `
+$ErrorActionPreference = 'Stop'
+$dir = $env:FERN_PATH_CHECK
+$sub = $env:FERN_PATH_KEY
+$name = $env:FERN_PATH_VALUE
+$key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($sub, $false)
+if ($null -eq $key) { Write-Output 'absent'; exit 0 }
+$raw = $key.GetValue($name, $null, [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
+if ($null -eq $raw) { Write-Output 'absent'; exit 0 }
+$want = $dir.TrimEnd('\\')
+foreach ($p in @($raw -split ';' | Where-Object { $_ -ne '' })) {
+  $x = [Environment]::ExpandEnvironmentVariables($p).TrimEnd('\\')
+  if ($x -ieq $want -or $p.TrimEnd('\\') -ieq $want) { Write-Output 'present'; exit 0 }
+}
+Write-Output 'absent'
+`;
+
+/** Test seam, as for the add script: a scratch key under HKCU instead of the real `Environment`. */
+export interface WindowsPathCheckOptions {
+  registrySubKey?: string;
+  valueName?: string;
+}
+
+/** Whether `dir` is in the persisted Windows user PATH; undefined if that could not be read. Read-only. */
+export function windowsUserPathHas(
+  dir: string,
+  opts: WindowsPathCheckOptions = {},
+): Promise<boolean | undefined> {
+  return new Promise((resolvePromise) => {
+    execFile(
+      windowsPowerShell(),
+      [
+        "-NoProfile",
+        "-NonInteractive",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-Command",
+        WINDOWS_PATH_CHECK_SCRIPT,
+      ],
+      {
+        env: {
+          ...process.env,
+          ...cleanPowerShellEnv(),
+          FERN_PATH_CHECK: dir,
+          FERN_PATH_KEY: opts.registrySubKey ?? "Environment",
+          FERN_PATH_VALUE: opts.valueName ?? "Path",
+        },
+        timeout: 30_000,
+        windowsHide: true,
+      },
+      (err, stdout) => {
+        if (err) return resolvePromise(undefined);
+        const line = stdout.trim();
+        resolvePromise(
+          line === "present" ? true : line === "absent" ? false : undefined,
+        );
+      },
+    );
+  });
+}
+
+/**
+ * Whether the PATH edit init recorded is still in place for a new terminal:
+ * the registry's user PATH on Windows, the marked block in the rc file
+ * elsewhere. undefined if that could not be read. Never looks at this
+ * process's own PATH, which a terminal opened before the edit (or before an
+ * uninstall) does not reflect.
+ */
+export async function persistedPathHas(
+  dir: string,
+  edit: PathEdit,
+): Promise<boolean | undefined> {
+  if (edit.kind === "windows-user-path") return windowsUserPathHas(dir);
+  try {
+    if (!existsSync(edit.file)) return false;
+    return (await readFile(edit.file, "utf-8")).includes(edit.beginMarker);
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * What the PowerShell scripts printed. The value is written first and
  * announced on its own line ("written|<kind>"); the change notification

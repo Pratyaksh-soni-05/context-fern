@@ -58,6 +58,7 @@ function deps(execPath: string): GlobalInitDeps {
     addToWindowsPath: async () => {
       throw new Error("not here");
     },
+    hasPersistedPath: async () => undefined, // unknown: the manifest record is trusted, as before
   };
 }
 

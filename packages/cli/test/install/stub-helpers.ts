@@ -101,6 +101,7 @@ export function initDeps(
     addToWindowsPath: async () => {
       throw new Error("not on Windows here");
     },
+    hasPersistedPath: async () => undefined, // unknown: the manifest record is trusted, as before
     ...over,
   };
 }

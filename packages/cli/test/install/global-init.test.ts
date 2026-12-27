@@ -60,6 +60,7 @@ function deps(over: Partial<GlobalInitDeps>): GlobalInitDeps {
     addToWindowsPath: async () => {
       throw new Error("PATH must not be edited here");
     },
+    hasPersistedPath: async () => undefined, // unknown: the manifest record is trusted, as before
     ...over,
   };
 }
