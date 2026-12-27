@@ -28,6 +28,7 @@ import {
   type ManifestFile,
   type PathEdit,
   type PendingDelete,
+  type PluginRecord,
   readManifest,
   sha256File,
   writeManifest,
@@ -373,6 +374,19 @@ export async function runGlobalInit(
   // installed now. The record is replaced only by a setup that succeeds, never
   // by a skipped or failed one, so uninstall can still remove what was added.
   const recorded = plugin;
+  // `marketplace add` is idempotent, so a setup run on top of an earlier one
+  // sees the marketplace as already there: keep the earlier init's claim that
+  // it added it, whatever that earlier record's method was.
+  const withEarlierClaim = (r: PluginRecord): PluginRecord =>
+    recorded?.marketplaceAddedByInit === true
+      ? {
+          ...r,
+          ...((recorded.marketplace ?? r.marketplace) === undefined
+            ? {}
+            : { marketplace: recorded.marketplace ?? r.marketplace }),
+          marketplaceAddedByInit: true,
+        }
+      : r;
   const live =
     flags["no-plugin"] === "true" ||
     flags.no === "true" ||
@@ -408,15 +422,11 @@ export async function runGlobalInit(
       if (claude !== null) log(say(`running ${claude}`));
       const result = await setUpPlugin(claude, deps.runner);
       if (result.state === "installed") {
-        // `marketplace add` is idempotent, so setUpPlugin sees a marketplace
-        // an earlier init added as already there: keep that init's claim.
-        plugin =
-          recorded?.marketplaceAddedByInit === true
-            ? { ...result.record, marketplaceAddedByInit: true }
-            : result.record;
-        log(say("installed the Claude Code plugin · restart Claude Code"));
+        plugin = withEarlierClaim(result.record);
+        log(say("installed the Claude Code plugin Â· restart Claude Code"));
       } else {
-        if (recorded?.method !== "claude-cli") plugin = result.record;
+        if (recorded?.method !== "claude-cli")
+          plugin = withEarlierClaim(result.record);
         log(say(`Claude Code plugin not installed: ${result.reason}`));
         for (const step of result.steps) log(`        ${step}`);
       }

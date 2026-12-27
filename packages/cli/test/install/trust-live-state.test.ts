@@ -502,3 +502,69 @@ test("uninstall treats a plugin that is already gone as settled and drops its re
   ]);
   expect((await readManifest(layout.manifestPath))?.plugin).toBeNull();
 });
+
+test("a failed setup on top of an earlier manual record keeps the claim that init added the marketplace", async () => {
+  const manual = {
+    method: "manual",
+    marketplace: "context-fern",
+    marketplaceAddedByInit: true,
+  } as const;
+  const { layout, installed } = await installWithRecords({ plugin: manual });
+
+  await runGlobalInit(
+    { yes: "true" },
+    initDeps(f, installed, { which: () => null }), // no claude: setup cannot run
+  );
+
+  const kept = (await readManifest(layout.manifestPath))?.plugin;
+  expect(kept?.marketplaceAddedByInit).toBe(true);
+  expect(kept?.marketplace).toBe("context-fern");
+});
+
+test("uninstall does not call a plugin gone when the list names it under another id than the manifest's", async () => {
+  const { runner, calls } = recordingRunner({
+    plugins: JSON.stringify([{ id: "fern@somewhere-else" }]),
+  });
+  await installWithRecords({
+    plugin: { ...PLUGIN_RECORD, plugin: "fern@somewhere-else" },
+  });
+
+  await runUninstall(
+    { yes: "true" },
+    uninstallDeps(f, {
+      which: () => "claude",
+      runner,
+      stopDaemon: stuckDaemon,
+    }),
+  );
+
+  expect(calls).toContainEqual([
+    "plugin",
+    "uninstall",
+    "--",
+    "fern@somewhere-else",
+  ]);
+});
+
+test("uninstall does not call a plugin gone when the list has entries it cannot read", async () => {
+  const { runner, calls } = recordingRunner({
+    plugins: JSON.stringify([{ name: "no id field" }]),
+  });
+  await installWithRecords({ plugin: PLUGIN_RECORD });
+
+  await runUninstall(
+    { yes: "true" },
+    uninstallDeps(f, {
+      which: () => "claude",
+      runner,
+      stopDaemon: stuckDaemon,
+    }),
+  );
+
+  expect(calls).toContainEqual([
+    "plugin",
+    "uninstall",
+    "--",
+    "fern@context-fern",
+  ]);
+});

@@ -151,6 +151,7 @@ async function marketplaceExists(
 export async function pluginInstalled(
   claudePath: string,
   run: CommandRunner,
+  id = `${PLUGIN_NAME}@${MARKETPLACE_NAME}`,
 ): Promise<boolean | undefined> {
   const r = await run(claudePath, ["plugin", "list", "--json"]);
   if (!r.ok) return undefined;
@@ -159,7 +160,9 @@ export async function pluginInstalled(
       id?: unknown;
     }[];
     if (!Array.isArray(list)) return undefined;
-    return list.some((p) => p.id === `${PLUGIN_NAME}@${MARKETPLACE_NAME}`);
+    if (list.some((p) => p.id === id)) return true;
+    // Only "not there" when every entry says what it is; an entry we cannot read might be it.
+    return list.every((p) => typeof p?.id === "string") ? false : undefined;
   } catch {
     return undefined;
   }

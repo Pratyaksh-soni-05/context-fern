@@ -486,7 +486,7 @@ export async function runUninstall(
         );
       else {
         // Gone already (removed by hand): nothing to remove, and the record is settled.
-        if ((await pluginInstalled(claude, run)) === false) {
+        if ((await pluginInstalled(claude, run, id)) === false) {
           pluginRemoved = true;
           log(say(`the Claude Code plugin ${id} is already gone`));
         } else {

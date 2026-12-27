@@ -7,7 +7,7 @@
 // `statusline: "no"`, so only the ones that are about it reach that code.
 // (A prior version of this logic shared one --yes/--no flag between the
 // .gitignore offer and the statusline offer, which let the zero-model-
-// turn "/fern init" path silently write to the real settings.json — see
+// turn "/fern init" path silently write to the real settings.json â€” see
 // docs/decisions.md. These tests lock in the fix.)
 
 import { afterEach, beforeEach, expect, test } from "bun:test";
