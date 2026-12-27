@@ -1,0 +1,103 @@
+[
+  {
+    "id": "fern@context-fern",
+    "version": "0.1.0-rc.4",
+    "scope": "user",
+    "enabled": true,
+    "installPath": "<installPath>",
+    "installedAt": "<installedAt>",
+    "lastUpdated": "<lastUpdated>",
+    "mcpServers": {},
+    "mcpServerNamespace": "<mcpServerNamespace>",
+    "projectEnabled": false
+  },
+  {
+    "id": "other-1@some-marketplace",
+    "version": "<version>",
+    "scope": "<scope>",
+    "enabled": true,
+    "installPath": "<installPath>"
+  },
+  {
+    "id": "other-2@some-marketplace",
+    "version": "<version>",
+    "scope": "<scope>",
+    "enabled": true,
+    "hasUserConfig": true,
+    "displayName": "<displayName>",
+    "summary": "<summary>",
+    "category": "<category>",
+    "defaultEnabled": true
+  },
+  {
+    "id": "other-3@some-marketplace",
+    "version": "<version>",
+    "scope": "<scope>",
+    "enabled": true,
+    "displayName": "<displayName>",
+    "summary": "<summary>",
+    "category": "<category>",
+    "defaultEnabled": true
+  },
+  {
+    "id": "other-4@some-marketplace",
+    "version": "<version>",
+    "scope": "<scope>",
+    "enabled": true,
+    "displayName": "<displayName>",
+    "summary": "<summary>",
+    "category": "<category>",
+    "defaultEnabled": true
+  },
+  {
+    "id": "other-5@some-marketplace",
+    "version": "<version>",
+    "scope": "<scope>",
+    "enabled": true,
+    "displayName": "<displayName>",
+    "summary": "<summary>",
+    "category": "<category>",
+    "defaultEnabled": true
+  },
+  {
+    "id": "other-6@some-marketplace",
+    "version": "<version>",
+    "scope": "<scope>",
+    "enabled": true,
+    "hasUserConfig": true,
+    "displayName": "<displayName>",
+    "summary": "<summary>",
+    "category": "<category>",
+    "defaultEnabled": true
+  },
+  {
+    "id": "other-7@some-marketplace",
+    "version": "<version>",
+    "scope": "<scope>",
+    "enabled": true,
+    "displayName": "<displayName>",
+    "summary": "<summary>",
+    "category": "<category>",
+    "defaultEnabled": true
+  },
+  {
+    "id": "other-8@some-marketplace",
+    "version": "<version>",
+    "scope": "<scope>",
+    "enabled": true,
+    "displayName": "<displayName>",
+    "summary": "<summary>",
+    "category": "<category>",
+    "defaultEnabled": true
+  },
+  {
+    "id": "other-9@some-marketplace",
+    "version": "<version>",
+    "scope": "<scope>",
+    "enabled": false,
+    "displayName": "<displayName>",
+    "summary": "<summary>",
+    "category": "<category>",
+    "defaultEnabled": false
+  }
+]

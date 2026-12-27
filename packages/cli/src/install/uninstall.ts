@@ -588,7 +588,9 @@ export async function runUninstall(
             notificationFailed = true;
           },
         });
-        pathSettled = true; // removed now, or already gone: nothing is left to record
+        // Removed now, or already gone: nothing is left to record. Any failure
+        // to read or write the registry rejected above and kept the record.
+        pathSettled = r === "removed" || r === "absent";
         if (r === "removed") {
           report.removed.push(`${m.pathEdit.added} from the user PATH`);
           log(

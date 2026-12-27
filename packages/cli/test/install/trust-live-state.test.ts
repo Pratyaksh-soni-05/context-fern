@@ -568,3 +568,56 @@ test("uninstall does not call a plugin gone when the list has entries it cannot 
     "fern@context-fern",
   ]);
 });
+
+test("a Windows PATH removal that fails (PowerShell failed or timed out) keeps the pathEdit record and reports the failure", async () => {
+  const edit = {
+    kind: "windows-user-path",
+    added: "C:\fern-test\bin",
+    valueKind: "ExpandString",
+  } as const;
+  const { layout } = await installWithRecords({ pathEdit: edit });
+
+  const report = await runUninstall(
+    { yes: "true" },
+    uninstallDeps(f, {
+      stopDaemon: stuckDaemon, // the manifest is rewritten, not removed
+      removeWindowsPath: async () => {
+        throw new Error("powershell.exe timed out");
+      },
+    }),
+  );
+
+  expect(report.failed.map((x) => x.what)).toContain("PATH entry");
+  expect((await readManifest(layout.manifestPath))?.pathEdit).toEqual(edit);
+});
+
+test("a Windows PATH removal that finds the entry already gone drops the record, and one that removes it does too", async () => {
+  for (const outcome of ["absent", "removed"] as const) {
+    const edit = {
+      kind: "windows-user-path",
+      added: "C:\fern-test\bin",
+      valueKind: "ExpandString",
+    } as const;
+    const { layout } = await installWithRecords({ pathEdit: edit });
+
+    await runUninstall(
+      { yes: "true" },
+      uninstallDeps(f, {
+        stopDaemon: stuckDaemon,
+        removeWindowsPath: async () => outcome,
+      }),
+    );
+
+    expect((await readManifest(layout.manifestPath))?.pathEdit).toBeNull();
+  }
+});
+
+test("with no claude command, init says claude is not on PATH, not that its list could not be read", async () => {
+  const { installed } = await installWithRecords({ plugin: PLUGIN_RECORD });
+  f.logs.length = 0;
+
+  await runGlobalInit({}, initDeps(f, installed, { which: () => null }));
+
+  expect(out()).toContain("the claude command is not on PATH");
+  expect(out()).not.toContain("could not read Claude Code's plugin list");
+});

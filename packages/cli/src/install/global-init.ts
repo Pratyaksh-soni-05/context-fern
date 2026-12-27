@@ -403,7 +403,9 @@ export async function runGlobalInit(
         say(
           live === false
             ? "the Claude Code plugin is not installed in Claude Code, although an earlier init recorded installing it"
-            : "could not read Claude Code's plugin list, so the plugin an earlier init recorded cannot be confirmed",
+            : deps.which("claude") === null
+              ? "the claude command is not on PATH, so the plugin an earlier init recorded cannot be confirmed"
+              : "could not read Claude Code's plugin list, so the plugin an earlier init recorded cannot be confirmed",
         ),
       );
     }
