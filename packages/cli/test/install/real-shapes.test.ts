@@ -12,7 +12,11 @@ import {
   persistedPathHas,
   RC_BEGIN,
 } from "../../src/install/path-setup";
-import { pluginInstalled } from "../../src/install/plugin-setup";
+import {
+  MARKETPLACE_NAME,
+  PLUGIN_NAME,
+  pluginInstalled,
+} from "../../src/install/plugin-setup";
 import { removeShellRcBlock } from "../../src/install/uninstall-path";
 
 let dir: string;
@@ -37,7 +41,7 @@ test("pluginInstalled reads the list claude really prints: found by id, and not 
 
   const without = JSON.stringify(
     (JSON.parse(listed) as { id: string }[]).filter(
-      (p) => p.id !== "fern@context-fern",
+      (p) => p.id !== `${PLUGIN_NAME}@${MARKETPLACE_NAME}`,
     ),
   );
   expect(

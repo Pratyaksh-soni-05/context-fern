@@ -599,7 +599,7 @@ export async function runUninstall(
             ),
           );
           if (notificationFailed) log(say(PATH_NOTIFICATION_NOTE));
-        } else {
+        } else if (r === "absent") {
           report.alreadyGone.push(`${m.pathEdit.added} in the user PATH`);
         }
       } else {

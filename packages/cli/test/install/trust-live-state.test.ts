@@ -572,7 +572,7 @@ test("uninstall does not call a plugin gone when the list has entries it cannot 
 test("a Windows PATH removal that fails (PowerShell failed or timed out) keeps the pathEdit record and reports the failure", async () => {
   const edit = {
     kind: "windows-user-path",
-    added: "C:\fern-test\bin",
+    added: String.raw`C:\fern-test\bin`,
     valueKind: "ExpandString",
   } as const;
   const { layout } = await installWithRecords({ pathEdit: edit });
@@ -595,7 +595,7 @@ test("a Windows PATH removal that finds the entry already gone drops the record,
   for (const outcome of ["absent", "removed"] as const) {
     const edit = {
       kind: "windows-user-path",
-      added: "C:\fern-test\bin",
+      added: String.raw`C:\fern-test\bin`,
       valueKind: "ExpandString",
     } as const;
     const { layout } = await installWithRecords({ pathEdit: edit });
