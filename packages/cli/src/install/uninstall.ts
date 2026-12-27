@@ -455,6 +455,15 @@ export async function runUninstall(
     }
   }
 
+  // Which of init's records this run actually dealt with. Only those are
+  // dropped from a manifest that has to be kept (step 8); a record for
+  // anything that failed, was skipped or was left alone stays, so a re-run
+  // still knows about it.
+  let pluginRemoved = false;
+  let marketplaceRemoved = false;
+  let statuslineSettled = false;
+  let pathSettled = false;
+
   // 3. The plugin and its marketplace, through the user's own claude command.
   if (flags["keep-plugin"] !== "true" && m.plugin) {
     const claude = deps.which("claude");
@@ -473,6 +482,7 @@ export async function runUninstall(
       else {
         const r = await run(claude, ["plugin", "uninstall", "--", id]);
         if (r.ok) {
+          pluginRemoved = true;
           report.removed.push(`plugin ${id}`);
           log(say(`removed the Claude Code plugin ${id}`));
         } else {
@@ -516,6 +526,7 @@ export async function runUninstall(
             marketplaceName,
           ]);
           if (r.ok) {
+            marketplaceRemoved = true;
             report.removed.push(`marketplace ${marketplaceName}`);
             log(say(`removed the ${marketplaceName} marketplace`));
           } else {
@@ -536,7 +547,9 @@ export async function runUninstall(
       settingsFile,
       trustedStatusline ? m.statusline?.command : undefined,
     );
+    if (r.state === "absent") statuslineSettled = true;
     if (r.state === "removed") {
+      statuslineSettled = true;
       report.removed.push(`statusLine in ${settingsFile}`);
       log(
         say(
@@ -564,6 +577,7 @@ export async function runUninstall(
             notificationFailed = true;
           },
         });
+        pathSettled = true; // removed now, or already gone: nothing is left to record
         if (r === "removed") {
           report.removed.push(`${m.pathEdit.added} from the user PATH`);
           log(
@@ -577,6 +591,7 @@ export async function runUninstall(
         }
       } else {
         const r = await removeShellRcBlock(m.pathEdit.file, layout.binDir);
+        pathSettled = r.state !== "left-alone";
         if (r.state === "removed") {
           report.removed.push(`PATH block in ${m.pathEdit.file}`);
           log(
@@ -700,7 +715,13 @@ export async function runUninstall(
   const incomplete = remainingFiles.length + remainingPending.length > 0;
   const helperJobs: PendingDelete[] = [...scheduledJobs];
   if (incomplete || scheduledJobs.length > 0) {
-    await writeManifest(layout.manifestPath, {
+    // What is kept says what is still there: a record of something this run
+    // removed would make the next init believe it is still in place.
+    const marketplaceSettled =
+      !marketplaceName ||
+      m.plugin?.marketplaceAddedByInit === false ||
+      marketplaceRemoved;
+    const next: InstallManifest = {
       ...m,
       files: [...remainingFiles, ...confined.ignoredFiles],
       pendingDeletes: [
@@ -708,7 +729,14 @@ export async function runUninstall(
         ...scheduledJobs,
         ...confined.ignoredPending,
       ],
-    });
+    };
+    if (pluginRemoved || marketplaceRemoved) {
+      const pluginSettled = !removePlugin || pluginRemoved;
+      if (pluginSettled && marketplaceSettled) next.plugin = null;
+    }
+    if (statuslineSettled) delete next.statusline;
+    if (pathSettled) next.pathEdit = null;
+    await writeManifest(layout.manifestPath, next);
     if (incomplete) {
       log(
         say(
