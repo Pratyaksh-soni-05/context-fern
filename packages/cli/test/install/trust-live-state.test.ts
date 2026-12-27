@@ -218,6 +218,27 @@ test("a recorded PATH edit that the persisted PATH still has is left alone, and 
   expect(out()).toContain("this terminal predates it · open a new terminal");
 });
 
+test("when the persisted PATH cannot be read, the recorded edit is trusted as before, init says so, and nothing is written", async () => {
+  await installWithRecords({ pathEdit: RC_RECORD() });
+  f.logs.length = 0;
+
+  await runGlobalInit(
+    { "no-plugin": "true", "add-to-path": "true" },
+    initDeps(f, join(f.prefix, "bin", `context-fern${EXE}`), {
+      hasPersistedPath: async () => undefined,
+    }),
+  );
+
+  expect(out()).toContain(
+    "could not read your persisted PATH, so the PATH edit an earlier init recorded is taken as still in place",
+  );
+  expect(out()).not.toContain("no longer in");
+  expect(out()).not.toContain("added ");
+  expect(existsSync(rcFile())).toBe(false);
+  const m = await readManifest(f.manifestPath);
+  expect(m?.pathEdit?.kind).toBe("shell-rc");
+});
+
 // The fixture's platform is "linux", whose PATH separator is ":" and cannot hold a Windows temp path ("C:\...").
 const unixPaths = process.platform === "win32" ? test.skip : test;
 

@@ -274,6 +274,12 @@ export async function runGlobalInit(
       );
       pathEdit = null;
       staleRecord = true;
+    } else if (persisted === undefined) {
+      log(
+        say(
+          `could not read your persisted PATH, so the PATH edit an earlier init recorded is taken as still in place`,
+        ),
+      );
     }
   }
   const onPath = !staleRecord && isOnPath(layout.binDir, env, platform);

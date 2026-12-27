@@ -163,6 +163,10 @@ Write-Output 'absent'
 export interface WindowsPathCheckOptions {
   registrySubKey?: string;
   valueName?: string;
+  /** Test seam: the PowerShell to run, to simulate one that cannot start. */
+  powershell?: string;
+  /** Test seam: how long to wait before giving up (default 30 s). */
+  timeoutMs?: number;
 }
 
 /** Whether `dir` is in the persisted Windows user PATH; undefined if that could not be read. Read-only. */
@@ -172,7 +176,7 @@ export function windowsUserPathHas(
 ): Promise<boolean | undefined> {
   return new Promise((resolvePromise) => {
     execFile(
-      windowsPowerShell(),
+      opts.powershell ?? windowsPowerShell(),
       [
         "-NoProfile",
         "-NonInteractive",
@@ -189,7 +193,7 @@ export function windowsUserPathHas(
           FERN_PATH_KEY: opts.registrySubKey ?? "Environment",
           FERN_PATH_VALUE: opts.valueName ?? "Path",
         },
-        timeout: 30_000,
+        timeout: opts.timeoutMs ?? 30_000,
         windowsHide: true,
       },
       (err, stdout) => {
