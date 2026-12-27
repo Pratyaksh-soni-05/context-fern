@@ -35,7 +35,8 @@
 // still redirected as defense-in-depth for any future code that calls
 // it directly, but nothing here depends on that redirection working.
 //
-// Deliberately NOT redirected: LOCALAPPDATA / XDG_CACHE_HOME. Those back
+// Deliberately NOT redirected: LOCALAPPDATA / XDG_CACHE_HOME (the install
+// layout is moved separately, by FERN_INSTALL_PREFIX below). Those back
 // packages/embed's model cache (modelCacheDir()) — a large, non-
 // sensitive, reusable binary cache, not "config" in the sense that
 // caused the incident above. Redirecting it would force every real-
@@ -52,9 +53,19 @@
 import { mkdirSync, mkdtempSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
+import { installLayout } from "../packages/cli/src/install/layout";
 
 const REAL_HOME = homedir();
 process.env.__FERN_TEST_REAL_HOME__ = REAL_HOME;
+
+// Where the maintainer's real install manifest lives, worked out before
+// anything below is redirected. test/manifest-guard.ts fingerprints this file
+// before the run and fails the run if the tests changed it.
+process.env.__FERN_TEST_REAL_MANIFEST__ = installLayout({
+  platform: process.platform,
+  env: process.env,
+  home: REAL_HOME,
+}).manifestPath;
 
 const FAKE_HOME = mkdtempSync(join(tmpdir(), "fern-test-home-"));
 mkdirSync(join(FAKE_HOME, "AppData", "Roaming"), { recursive: true });
@@ -66,4 +77,11 @@ process.env.HOMEDRIVE = FAKE_HOME.slice(0, 2);
 process.env.HOMEPATH = FAKE_HOME.slice(2);
 process.env.APPDATA = join(FAKE_HOME, "AppData", "Roaming");
 process.env.FERN_HOME = FAKE_HOME;
+// The install layout (binary, install manifest) lives under LOCALAPPDATA on
+// Windows and ~/.local elsewhere, and LOCALAPPDATA is deliberately not
+// redirected (see above). FERN_INSTALL_PREFIX moves the layout alone, so
+// anything that records into or reads the install manifest with no explicit
+// layout (init's statusline record, doctor) sees an empty fake install and
+// never the real one.
+process.env.FERN_INSTALL_PREFIX = join(FAKE_HOME, "install");
 process.env.__FERN_TEST_FAKE_HOME__ = FAKE_HOME;

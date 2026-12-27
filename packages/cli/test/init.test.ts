@@ -1,10 +1,13 @@
-// `runStatusline` reaches outside the project into the real
-// ~/.claude/settings.json with no override point in `runInit`, so these
-// tests only exercise branches that are provably safe by inspection:
-// the ones that skip the statusline offer and never call it at all.
+// `runStatusline` reaches outside the project into ~/.claude/settings.json
+// (and `recordStatusline` into the install manifest) with no override point
+// in `runInit`. Under `bun test`, test/preload.ts points both at a scratch
+// home (FERN_HOME) and a scratch install prefix (FERN_INSTALL_PREFIX), and
+// test/manifest-guard.ts fails the run if the real install manifest changes
+// anyway. Even so, the tests that are not about the statusline pass
+// `statusline: "no"`, so only the ones that are about it reach that code.
 // (A prior version of this logic shared one --yes/--no flag between the
 // .gitignore offer and the statusline offer, which let the zero-model-
-// turn "/fern init" path silently write to the real settings.json â€” see
+// turn "/fern init" path silently write to the real settings.json — see
 // docs/decisions.md. These tests lock in the fix.)
 
 import { afterEach, beforeEach, expect, test } from "bun:test";
@@ -79,6 +82,7 @@ test("the zero-model-turn /fern init path writes a project-level .claude/command
 test("--project-command no skips the project command even with --yes set, independent of the other offers", async () => {
   const logs = await runInitCapturingLogs({
     yes: "true",
+    statusline: "no",
     "project-command": "no",
   });
   expect(logs.some((l) => l.includes("skipped .claude/commands/fern.md"))).toBe(
@@ -88,10 +92,10 @@ test("--project-command no skips the project command even with --yes set, indepe
 });
 
 test("a pre-existing .claude/commands/fern.md is left untouched and never re-asked about", async () => {
-  await runInitCapturingLogs({ yes: "true" });
+  await runInitCapturingLogs({ yes: "true", statusline: "no" });
   const path = join(projectDir, ".claude", "commands", "fern.md");
   const original = await readFile(path, "utf-8");
-  const logs = await runInitCapturingLogs({ yes: "true" });
+  const logs = await runInitCapturingLogs({ yes: "true", statusline: "no" });
   expect(logs.some((l) => l.includes("already exists, left untouched"))).toBe(
     true,
   );

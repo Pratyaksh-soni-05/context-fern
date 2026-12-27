@@ -15,16 +15,23 @@ import { realDoctorDeps, runDoctor } from "../src/commands/doctor";
 
 let fakeHome: string;
 let originalFernHome: string | undefined;
+let originalPrefix: string | undefined;
 
 beforeEach(async () => {
   originalFernHome = process.env.FERN_HOME;
+  originalPrefix = process.env.FERN_INSTALL_PREFIX;
   fakeHome = await mkdtemp(join(tmpdir(), "fern-home-"));
   process.env.FERN_HOME = fakeHome;
+  // An empty install of its own, so what doctor says never depends on whether
+  // this machine has context-fern installed.
+  process.env.FERN_INSTALL_PREFIX = join(fakeHome, "install");
 });
 
 afterEach(async () => {
   if (originalFernHome === undefined) delete process.env.FERN_HOME;
   else process.env.FERN_HOME = originalFernHome;
+  if (originalPrefix === undefined) delete process.env.FERN_INSTALL_PREFIX;
+  else process.env.FERN_INSTALL_PREFIX = originalPrefix;
   await rm(fakeHome, { recursive: true, force: true });
 });
 
