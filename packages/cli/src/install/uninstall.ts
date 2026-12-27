@@ -42,7 +42,12 @@ import {
   writeManifest,
 } from "./manifest";
 import { PATH_NOTIFICATION_NOTE } from "./path-setup";
-import { type CommandRunner, defaultRunner, PLUGIN_NAME } from "./plugin-setup";
+import {
+  type CommandRunner,
+  defaultRunner,
+  PLUGIN_NAME,
+  pluginInstalled,
+} from "./plugin-setup";
 import { removeEmptyDir, removeIfHash } from "./safe-remove";
 import {
   removeFromWindowsUserPath,
@@ -480,17 +485,23 @@ export async function runUninstall(
           "the claude command is not on PATH, so the plugin was not removed",
         );
       else {
-        const r = await run(claude, ["plugin", "uninstall", "--", id]);
-        if (r.ok) {
+        // Gone already (removed by hand): nothing to remove, and the record is settled.
+        if ((await pluginInstalled(claude, run)) === false) {
           pluginRemoved = true;
-          report.removed.push(`plugin ${id}`);
-          log(say(`removed the Claude Code plugin ${id}`));
+          log(say(`the Claude Code plugin ${id} is already gone`));
         } else {
-          report.failed.push({
-            what: `plugin ${id}`,
-            error: r.output.split("\n")[0] ?? "",
-          });
-          manual(cmd, "claude could not remove the plugin");
+          const r = await run(claude, ["plugin", "uninstall", "--", id]);
+          if (r.ok) {
+            pluginRemoved = true;
+            report.removed.push(`plugin ${id}`);
+            log(say(`removed the Claude Code plugin ${id}`));
+          } else {
+            report.failed.push({
+              what: `plugin ${id}`,
+              error: r.output.split("\n")[0] ?? "",
+            });
+            manual(cmd, "claude could not remove the plugin");
+          }
         }
       }
     }

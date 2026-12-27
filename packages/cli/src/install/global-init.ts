@@ -369,23 +369,29 @@ export async function runGlobalInit(
   }
 
   // 4. The Claude Code plugin, through the user's own `claude` CLI.
+  // What an earlier init recorded is only a claim: ask Claude Code what is
+  // installed now. The record is replaced only by a setup that succeeds, never
+  // by a skipped or failed one, so uninstall can still remove what was added.
+  const recorded = plugin;
+  const live =
+    flags["no-plugin"] === "true" ||
+    flags.no === "true" ||
+    recorded?.method !== "claude-cli"
+      ? undefined
+      : await liveInstalled(deps);
   if (flags["no-plugin"] === "true" || flags.no === "true") {
     log(say("skipped the Claude Code plugin"));
-  } else if (
-    plugin?.method === "claude-cli" &&
-    (await liveInstalled(deps)) === true
-  ) {
+  } else if (live === true) {
     log(say("the Claude Code plugin is already installed"));
   } else {
-    if (plugin?.method === "claude-cli") {
-      // The manifest says it was installed, Claude Code does not list it (or
-      // would not say): the manifest is stale, so install it again.
+    if (recorded?.method === "claude-cli") {
       log(
         say(
-          "the Claude Code plugin is not installed in Claude Code, although an earlier init recorded installing it",
+          live === false
+            ? "the Claude Code plugin is not installed in Claude Code, although an earlier init recorded installing it"
+            : "could not read Claude Code's plugin list, so the plugin an earlier init recorded cannot be confirmed",
         ),
       );
-      plugin = null;
     }
     const consent =
       flags.yes === "true" ||
@@ -401,10 +407,16 @@ export async function runGlobalInit(
       const claude = deps.which("claude");
       if (claude !== null) log(say(`running ${claude}`));
       const result = await setUpPlugin(claude, deps.runner);
-      plugin = result.record;
       if (result.state === "installed") {
-        log(say("installed the Claude Code plugin Â· restart Claude Code"));
+        // `marketplace add` is idempotent, so setUpPlugin sees a marketplace
+        // an earlier init added as already there: keep that init's claim.
+        plugin =
+          recorded?.marketplaceAddedByInit === true
+            ? { ...result.record, marketplaceAddedByInit: true }
+            : result.record;
+        log(say("installed the Claude Code plugin · restart Claude Code"));
       } else {
+        if (recorded?.method !== "claude-cli") plugin = result.record;
         log(say(`Claude Code plugin not installed: ${result.reason}`));
         for (const step of result.steps) log(`        ${step}`);
       }

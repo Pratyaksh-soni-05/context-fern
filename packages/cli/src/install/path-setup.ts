@@ -221,7 +221,12 @@ export async function persistedPathHas(
   if (edit.kind === "windows-user-path") return windowsUserPathHas(dir);
   try {
     if (!existsSync(edit.file)) return false;
-    return (await readFile(edit.file, "utf-8")).includes(edit.beginMarker);
+    const text = await readFile(edit.file, "utf-8");
+    const begin = text.indexOf(edit.beginMarker);
+    if (begin === -1) return false;
+    const end = text.indexOf(edit.endMarker, begin);
+    // The block must still name this directory, not just exist.
+    return text.slice(begin, end === -1 ? undefined : end).includes(dir);
   } catch {
     return undefined;
   }

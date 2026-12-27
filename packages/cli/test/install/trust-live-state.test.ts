@@ -87,6 +87,8 @@ async function installWithRecords(records: Partial<InstallManifest>) {
   return { layout, installed: join(layout.binDir, `context-fern${EXE}`) };
 }
 
+const LISTED = JSON.stringify([{ id: "fern@context-fern" }]);
+
 const PLUGIN_RECORD = {
   method: "claude-cli",
   marketplace: "context-fern",
@@ -278,6 +280,8 @@ test("persistedPathHas reads the rc file's marked block, never this process's PA
     `export A=1\n${RC_BEGIN}\nexport PATH='/x/bin':"$PATH"\n${RC_END}\n`,
   );
   expect(await persistedPathHas("/x/bin", edit)).toBe(true);
+  // A block that exists but names some other directory is not this edit.
+  expect(await persistedPathHas("/y/bin", edit)).toBe(false);
 });
 
 // ---- uninstall: the manifest that has to be kept -------------------------
@@ -320,7 +324,7 @@ test("an uninstall that keeps the manifest drops the plugin, PATH and statusline
       backupPath: null,
     },
   });
-  const { runner } = recordingRunner({});
+  const { runner } = recordingRunner({ plugins: LISTED });
 
   const report = await runUninstall(
     { yes: "true" },
@@ -355,7 +359,10 @@ test("an uninstall that keeps the manifest keeps the record of each item whose r
       backupPath: null,
     },
   });
-  const { runner } = recordingRunner({ failOn: ["uninstall"] });
+  const { runner } = recordingRunner({
+    plugins: LISTED,
+    failOn: ["uninstall"],
+  });
 
   const report = await runUninstall(
     { yes: "true", "keep-path": "true" },
@@ -408,4 +415,90 @@ test("the skew receipt fires exactly when it did before: not for equal versions,
   } finally {
     if (saved !== undefined) process.env.CLAUDE_PLUGIN_ROOT = saved;
   }
+});
+
+// ---- review fixes: what a skipped or failed setup must not forget ---------
+
+test("a declined plugin setup keeps the record of the earlier one, and an unreadable list is not called 'not installed'", async () => {
+  const { layout, installed } = await installWithRecords({
+    plugin: PLUGIN_RECORD,
+  });
+  const { runner, calls } = recordingRunner({ plugins: "fail" });
+  f.logs.length = 0;
+
+  await runGlobalInit(
+    {}, // no --yes, not interactive: no consent
+    initDeps(f, installed, { which: () => "claude", runner }),
+  );
+
+  expect(out()).toContain("could not read Claude Code's plugin list");
+  expect(out()).not.toContain("is not installed in Claude Code");
+  expect(calls).toEqual([["plugin", "list", "--json"]]);
+  expect((await readManifest(layout.manifestPath))?.plugin).toEqual(
+    PLUGIN_RECORD,
+  );
+});
+
+test("a plugin setup that cannot run (no claude command) keeps the earlier claude-cli record", async () => {
+  const { layout, installed } = await installWithRecords({
+    plugin: PLUGIN_RECORD,
+  });
+
+  await runGlobalInit(
+    { yes: "true" },
+    initDeps(f, installed, { which: () => null }),
+  );
+
+  expect((await readManifest(layout.manifestPath))?.plugin).toEqual(
+    PLUGIN_RECORD,
+  );
+});
+
+test("installing the plugin again keeps the claim that init added the marketplace, so uninstall still removes it", async () => {
+  const { layout, installed } = await installWithRecords({
+    plugin: PLUGIN_RECORD,
+  });
+  // The marketplace is still configured (init added it last time) but the plugin is gone.
+  const calls: string[][] = [];
+  const runner: CommandRunner = async (_c, args) => {
+    calls.push(args);
+    const line = args.join(" ");
+    if (line === "plugin list --json") return { ok: true, output: "[]" };
+    if (line === "plugin marketplace list --json")
+      return { ok: true, output: JSON.stringify([{ name: "context-fern" }]) };
+    return { ok: true, output: "" };
+  };
+
+  await runGlobalInit(
+    { yes: "true" },
+    initDeps(f, installed, { which: () => "claude", runner }),
+  );
+
+  expect(calls).toContainEqual(["plugin", "install", "fern@context-fern"]);
+  expect(
+    (await readManifest(layout.manifestPath))?.plugin?.marketplaceAddedByInit,
+  ).toBe(true);
+});
+
+test("uninstall treats a plugin that is already gone as settled and drops its record", async () => {
+  const { layout } = await installWithRecords({ plugin: PLUGIN_RECORD });
+  const { runner, calls } = recordingRunner({ plugins: "[]" });
+
+  const report = await runUninstall(
+    { yes: "true" },
+    uninstallDeps(f, {
+      which: () => "claude",
+      runner,
+      stopDaemon: stuckDaemon,
+    }),
+  );
+
+  expect(report.failed).toEqual([]);
+  expect(calls).not.toContainEqual([
+    "plugin",
+    "uninstall",
+    "--",
+    "fern@context-fern",
+  ]);
+  expect((await readManifest(layout.manifestPath))?.plugin).toBeNull();
 });
