@@ -1,7 +1,8 @@
 // The left icon rail — ported from Prototype.dc.html. Journal/Terminal/
 // Settings are decorative stubs in the reference board too (no handler
-// there either); kept as plain disabled-looking buttons rather than
-// wired to nothing, so they don't read as broken interactive controls.
+// there either); kept as plain disabled-looking buttons that say they are
+// not in this release, rather than wired to nothing, so they don't read as
+// broken interactive controls or promise a feature.
 
 import { FernGlyph } from "./FernGlyph";
 import "./IconRail.css";
@@ -81,8 +82,8 @@ export function IconRail({ view, onChangeView }: IconRailProps) {
       <div className="icon-rail__divider" />
       <button
         type="button"
-        aria-label="Journal (coming soon)"
-        title="Coming soon"
+        aria-label="Journal (not in this release)"
+        title="Not in this release"
         className="icon-rail__button icon-rail__button--stub"
         disabled
       >
@@ -90,8 +91,8 @@ export function IconRail({ view, onChangeView }: IconRailProps) {
       </button>
       <button
         type="button"
-        aria-label="Terminal (coming soon)"
-        title="Coming soon"
+        aria-label="Terminal (not in this release)"
+        title="Not in this release"
         className="icon-rail__button icon-rail__button--stub"
         disabled
       >
@@ -100,8 +101,8 @@ export function IconRail({ view, onChangeView }: IconRailProps) {
       <div className="icon-rail__spacer" />
       <button
         type="button"
-        aria-label="Settings (coming soon)"
-        title="Coming soon"
+        aria-label="Settings (not in this release)"
+        title="Not in this release"
         className="icon-rail__button icon-rail__button--stub"
         disabled
       >

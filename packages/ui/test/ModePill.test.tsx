@@ -100,3 +100,14 @@ test("ArrowDown from an option moves focus to the next enabled option, skipping 
   // isolate is disabled, so ArrowDown from suggest wraps back to observe.
   expect(document.activeElement).toBe(observeOption);
 });
+
+test("the isolate option says it is planned, not in this release, and does not promise a date", () => {
+  render(<ModePill mode="suggest" onChange={() => {}} />);
+  fireEvent.click(screen.getByRole("button", { name: /Routing mode/ }));
+  const isolateOption = screen.getByRole("option", { name: /isolate mode/ });
+  expect(isolateOption.textContent).toContain("planned");
+  expect(isolateOption.textContent).not.toMatch(/coming soon/i);
+  expect(isolateOption.getAttribute("title")).toBe(
+    "planned, not in this release",
+  );
+});
