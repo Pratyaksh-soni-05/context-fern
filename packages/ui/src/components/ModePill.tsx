@@ -150,6 +150,9 @@ export function ModePill({
               disabled={option.disabled}
               className="mode-pill__option"
               data-disabled={option.disabled}
+              title={
+                option.disabled ? "planned, not in this release" : undefined
+              }
               ref={(el) => {
                 optionRefs.current[index] = el;
               }}
@@ -159,7 +162,7 @@ export function ModePill({
             >
               {option.label}
               {option.disabled && (
-                <span className="mode-pill__coming-soon">coming soon</span>
+                <span className="mode-pill__coming-soon">planned</span>
               )}
             </button>
           ))}
