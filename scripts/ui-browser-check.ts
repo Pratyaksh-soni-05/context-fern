@@ -17,8 +17,8 @@ import {
   readFileSync,
   realpathSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { homedir, tmpdir } from "node:os";
+import { join, relative, resolve } from "node:path";
 import { CLI_NAME, CONFIG_DIR, ENV_PREFIX } from "@context-fern/core";
 import { chromium } from "@playwright/test";
 
@@ -48,10 +48,33 @@ const fernHome = mkdtempSync(join(tmpdir(), "fern-ui-browser-home-"));
 const project = realpathSync(
   mkdtempSync(join(tmpdir(), "fern-ui-browser-project-")),
 );
-const env = { ...process.env, [`${ENV_PREFIX}HOME`]: fernHome } as Record<
-  string,
-  string
->;
+// `init` installs the binary under the install prefix, so a prefix left at its
+// default would replace the installed copy on a developer's own machine. The
+// prefix is always a temp dir, and the check refuses to run if it would
+// resolve to (or inside) the machine's real install, unless CI is set.
+const installPrefix = realpathSync(
+  mkdtempSync(join(tmpdir(), "fern-ui-browser-install-")),
+);
+const realInstall = resolve(
+  process.platform === "win32"
+    ? join(
+        process.env.LOCALAPPDATA ?? join(homedir(), "AppData", "Local"),
+        "context-fern",
+      )
+    : join(homedir(), ".local"),
+);
+const inside = relative(realInstall, installPrefix);
+if (!process.env.CI && (inside === "" || !inside.startsWith(".."))) {
+  console.error(
+    `refusing to run: the install prefix ${installPrefix} is inside the real install ${realInstall}`,
+  );
+  process.exit(2);
+}
+const env = {
+  ...process.env,
+  [`${ENV_PREFIX}HOME`]: fernHome,
+  [`${ENV_PREFIX}INSTALL_PREFIX`]: installPrefix,
+} as Record<string, string>;
 
 function run(args: string[]) {
   const r = spawnSync(binary, args, {
@@ -218,6 +241,31 @@ try {
     path: join(shotsDir, "1-fern-view.png"),
     fullPage: true,
   });
+
+  for (const name of ["Journal", "Terminal", "Settings"]) {
+    const button = page.getByRole("button", {
+      name: `${name} (not in this release)`,
+    });
+    check(
+      (await button.count()) === 1 && (await button.isDisabled()),
+      `${name} is shown disabled and says it is not in this release`,
+    );
+  }
+  await page.locator(".icon-rail").screenshot({
+    path: join(shotsDir, "icon-rail.png"),
+  });
+  await page.getByRole("button", { name: /Routing mode/ }).click();
+  const isolate = page.getByRole("option", { name: /isolate mode/ });
+  check(
+    (await isolate.isDisabled()) &&
+      ((await isolate.textContent()) ?? "").includes("planned"),
+    "the isolate option is disabled and says planned",
+  );
+  await page.screenshot({
+    path: join(shotsDir, "mode-pill-open.png"),
+    fullPage: true,
+  });
+  await page.keyboard.press("Escape");
 
   await page.getByRole("tab", { name: "List" }).click();
   await page.locator(".list-view__row").first().waitFor({ timeout: 15_000 });
