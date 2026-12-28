@@ -55,7 +55,12 @@ afterAll(async () => {
 beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), "fern-uninstall-test-"));
   f = fixture(root);
-  for (const k of ["STUB_CLAUDE_LOG", "STUB_CLAUDE_LIST", "STUB_CLAUDE_FAIL"])
+  for (const k of [
+    "STUB_CLAUDE_LOG",
+    "STUB_CLAUDE_LIST",
+    "STUB_CLAUDE_PLUGINS",
+    "STUB_CLAUDE_FAIL",
+  ])
     savedEnv[k] = process.env[k];
 });
 
@@ -546,6 +551,10 @@ async function withPlugin(extra: { marketplaceAddedByInit?: boolean } = {}) {
   });
   const log = join(root, "stub.log");
   process.env.STUB_CLAUDE_LOG = log;
+  // Claude Code lists the plugin, as it does while the plugin is installed.
+  process.env.STUB_CLAUDE_PLUGINS = JSON.stringify([
+    { id: "fern@context-fern" },
+  ]);
   return log;
 }
 
@@ -556,6 +565,7 @@ test("when init added the marketplace, uninstall removes the plugin and then the
     uninstallDeps(f, { which: () => stubPath }),
   );
   expect(await stubCalls(log)).toEqual([
+    ["plugin", "list", "--json"], // is it still there?
     ["plugin", "uninstall", "--", "fern@context-fern"],
     ["plugin", "marketplace", "remove", "--", "context-fern"],
   ]);
@@ -588,6 +598,7 @@ test("when the marketplace was configured before init, only the plugin is remove
     uninstallDeps(f, { which: () => stubPath }),
   );
   expect(await stubCalls(log)).toEqual([
+    ["plugin", "list", "--json"], // is it still there?
     ["plugin", "uninstall", "--", "fern@context-fern"],
   ]);
 });
@@ -599,6 +610,7 @@ test("when the manifest cannot say who added the marketplace: non-interactive le
     uninstallDeps(f, { which: () => stubPath }),
   );
   expect(await stubCalls(log)).toEqual([
+    ["plugin", "list", "--json"], // is it still there?
     ["plugin", "uninstall", "--", "fern@context-fern"],
   ]);
   expect(quiet.manual).toContain(
@@ -622,6 +634,7 @@ test("when the manifest cannot say who added the marketplace: non-interactive le
   );
   expect(questions.length).toBe(1);
   expect(await stubCalls(log)).toEqual([
+    ["plugin", "list", "--json"], // is it still there?
     ["plugin", "uninstall", "--", "fern@context-fern"],
     ["plugin", "marketplace", "remove", "--", "context-fern"],
   ]);
@@ -638,6 +651,7 @@ test("when the manifest cannot say who added the marketplace: non-interactive le
     }),
   );
   expect(await stubCalls(log)).toEqual([
+    ["plugin", "list", "--json"], // is it still there?
     ["plugin", "uninstall", "--", "fern@context-fern"],
   ]);
 });
@@ -659,6 +673,7 @@ test("if claude refuses to uninstall the plugin, that is reported with the comma
     uninstallDeps(f, { which: () => stubPath }),
   );
   expect(await stubCalls(log)).toEqual([
+    ["plugin", "list", "--json"], // is it still there?
     ["plugin", "uninstall", "--", "fern@context-fern"],
   ]);
   expect(r.failed.map((x) => x.what)).toEqual(["plugin fern@context-fern"]);

@@ -6,7 +6,7 @@
 
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { CLI_BINARY_NAME, CLI_VERSION } from "@context-fern/core";
+import { CLI_BINARY_NAME, CLI_NAME, CLI_VERSION } from "@context-fern/core";
 import {
   handlePostToolUse,
   handleSessionStart,
@@ -29,8 +29,9 @@ import { readStdinJson, writeJson } from "../hooks/stdio";
  * to parse — a hook running outside the plugin (manual testing, a dev
  * checkout) must not get a fabricated skew warning.
  */
-async function pluginVersionSkew(): Promise<string | null> {
-  const pluginRoot = process.env.CLAUDE_PLUGIN_ROOT;
+export async function pluginVersionSkew(
+  pluginRoot: string | undefined = process.env.CLAUDE_PLUGIN_ROOT,
+): Promise<string | null> {
   if (!pluginRoot) return null;
   try {
     const text = await readFile(
@@ -42,7 +43,10 @@ async function pluginVersionSkew(): Promise<string | null> {
       typeof manifest.version === "string" &&
       manifest.version !== CLI_VERSION
     ) {
-      return `${CLI_BINARY_NAME} ▸ plugin and binary versions differ · run ${CLI_BINARY_NAME} doctor`;
+      // The version in ${CLAUDE_PLUGIN_ROOT} is the one this session loaded: a
+      // session started before a plugin update keeps the old files until Claude
+      // Code is restarted, while `doctor` reads what is installed now.
+      return `${CLI_NAME} ▸ this session is running plugin ${manifest.version}, the installed binary is ${CLI_VERSION} · restart Claude Code`;
     }
   } catch {
     // Missing/unreadable/malformed manifest — never block a hook over it.

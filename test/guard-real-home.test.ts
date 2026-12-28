@@ -16,10 +16,13 @@
 // into the real home dir and fix that instead.
 
 import { afterEach, expect, test } from "bun:test";
-import { readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { runStatusline } from "../packages/cli/src/commands/statusline";
+import { installLayout } from "../packages/cli/src/install/layout";
 import { daemonInfoPath } from "../packages/daemon/src/daemon-info";
+import { fingerprint } from "./support/file-fingerprint";
 
 const REAL_HOME = process.env.__FERN_TEST_REAL_HOME__;
 const FAKE_HOME = process.env.__FERN_TEST_FAKE_HOME__;
@@ -68,6 +71,34 @@ test("runStatusline() called with no homeDir override writes under FERN_HOME, ne
     "runStatusline()'s default homeDir",
     join(FAKE_HOME, ".claude", "settings.json"),
   );
+});
+
+test("installLayout() with the process env and no override resolves the install manifest outside the real home and outside the real manifest", () => {
+  const real = process.env.__FERN_TEST_REAL_MANIFEST__;
+  if (!FAKE_HOME) throw new Error("test/preload.ts didn't run");
+  if (!real) throw new Error("test/preload.ts didn't run");
+  const manifest = installLayout({
+    platform: process.platform,
+    env: process.env,
+    home: homedir(),
+  }).manifestPath;
+  expect(manifest.toLowerCase()).not.toBe(real.toLowerCase());
+  expect(manifest.startsWith(FAKE_HOME as string)).toBe(true);
+});
+
+test("the fingerprint test/manifest-guard.ts relies on changes when a file is written and says 'absent' for a missing one", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "fern-fingerprint-"));
+  try {
+    const file = join(dir, "m.json");
+    expect(fingerprint(file)).toBe("absent");
+    await writeFile(file, "{}");
+    const a = fingerprint(file);
+    expect(a).toMatch(/^[0-9a-f]{64}$/);
+    await writeFile(file, '{"x":1}');
+    expect(fingerprint(file)).not.toBe(a);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 });
 
 // modelCacheDir() (packages/embed) is deliberately NOT covered here —

@@ -26,7 +26,9 @@ import { type InstallLayout, installLayout } from "./layout";
 import {
   type InstallManifest,
   type ManifestFile,
+  type PathEdit,
   type PendingDelete,
+  type PluginRecord,
   readManifest,
   sha256File,
   writeManifest,
@@ -38,11 +40,17 @@ import {
   isOnPath,
   PATH_NOTIFICATION_NOTE,
   pathFixCommand,
+  persistedPathHas,
   RC_BEGIN,
   RC_END,
   shellRcFile,
 } from "./path-setup";
-import { type CommandRunner, setUpPlugin } from "./plugin-setup";
+import {
+  type CommandRunner,
+  defaultRunner,
+  pluginInstalled,
+  setUpPlugin,
+} from "./plugin-setup";
 import type { LeftAlone } from "./safe-remove";
 
 export interface GlobalInitDeps {
@@ -58,6 +66,11 @@ export interface GlobalInitDeps {
   now: () => Date;
   modelCacheDir: string;
   addToWindowsPath: typeof addToWindowsUserPath;
+  /** Is the PATH edit init recorded still in the persisted user PATH (the registry, or the rc file's block)? undefined: could not be read. Never this process's own PATH. */
+  hasPersistedPath: (
+    dir: string,
+    edit: PathEdit,
+  ) => Promise<boolean | undefined>;
 }
 
 export function realDeps(): GlobalInitDeps {
@@ -73,10 +86,20 @@ export function realDeps(): GlobalInitDeps {
     now: () => new Date(),
     modelCacheDir: modelCacheDir(),
     addToWindowsPath: addToWindowsUserPath,
+    hasPersistedPath: persistedPathHas,
   };
 }
 
 const say = (line: string) => `${CLI_NAME} ▸ ${line}`;
+
+/** Whether Claude Code lists the plugin right now (what `doctor` checks); undefined if `claude` is missing or its list cannot be read. */
+async function liveInstalled(
+  deps: GlobalInitDeps,
+): Promise<boolean | undefined> {
+  const claude = deps.which("claude");
+  if (claude === null) return undefined;
+  return pluginInstalled(claude, deps.runner ?? defaultRunner);
+}
 
 async function listFiles(dir: string): Promise<string[]> {
   const out: string[] = [];
@@ -232,7 +255,35 @@ export async function runGlobalInit(
 
   // 3. PATH — never silently, and --yes alone does not edit it.
   const haveBinary = installedBinary || !noInstall;
-  const onPath = isOnPath(layout.binDir, env, platform);
+  // The manifest's record that init edited PATH is only a claim: an uninstall
+  // that could not finish keeps it, and so does a PATH changed by hand. Trust
+  // it only while the persisted PATH (not this process's, which a terminal
+  // opened earlier does not reflect) still has the directory; otherwise drop
+  // it and let the edit below run again, with the same consent as a first one.
+  let staleRecord = false;
+  if (pathEdit !== null) {
+    const persisted = await deps.hasPersistedPath(layout.binDir, pathEdit);
+    if (persisted === false) {
+      log(
+        say(
+          `${layout.binDir} is no longer in ${
+            pathEdit.kind === "windows-user-path"
+              ? "your user PATH"
+              : `the PATH block in ${pathEdit.file}`
+          }, although an earlier init recorded adding it`,
+        ),
+      );
+      pathEdit = null;
+      staleRecord = true;
+    } else if (persisted === undefined) {
+      log(
+        say(
+          `could not read your persisted PATH, so the PATH edit an earlier init recorded is taken as still in place`,
+        ),
+      );
+    }
+  }
+  const onPath = !staleRecord && isOnPath(layout.binDir, env, platform);
   if (haveBinary || pathEdit !== null) {
     if (onPath) {
       log(say(`${layout.binDir} is on your PATH`));
@@ -319,11 +370,45 @@ export async function runGlobalInit(
   }
 
   // 4. The Claude Code plugin, through the user's own `claude` CLI.
+  // What an earlier init recorded is only a claim: ask Claude Code what is
+  // installed now. The record is replaced only by a setup that succeeds, never
+  // by a skipped or failed one, so uninstall can still remove what was added.
+  const recorded = plugin;
+  // `marketplace add` is idempotent, so a setup run on top of an earlier one
+  // sees the marketplace as already there: keep the earlier init's claim that
+  // it added it, whatever that earlier record's method was.
+  const withEarlierClaim = (r: PluginRecord): PluginRecord =>
+    recorded?.marketplaceAddedByInit === true
+      ? {
+          ...r,
+          ...((recorded.marketplace ?? r.marketplace) === undefined
+            ? {}
+            : { marketplace: recorded.marketplace ?? r.marketplace }),
+          marketplaceAddedByInit: true,
+        }
+      : r;
+  const live =
+    flags["no-plugin"] === "true" ||
+    flags.no === "true" ||
+    recorded?.method !== "claude-cli"
+      ? undefined
+      : await liveInstalled(deps);
   if (flags["no-plugin"] === "true" || flags.no === "true") {
     log(say("skipped the Claude Code plugin"));
-  } else if (plugin?.method === "claude-cli") {
+  } else if (live === true) {
     log(say("the Claude Code plugin is already installed"));
   } else {
+    if (recorded?.method === "claude-cli") {
+      log(
+        say(
+          live === false
+            ? "the Claude Code plugin is not installed in Claude Code, although an earlier init recorded installing it"
+            : deps.which("claude") === null
+              ? "the claude command is not on PATH, so the plugin an earlier init recorded cannot be confirmed"
+              : "could not read Claude Code's plugin list, so the plugin an earlier init recorded cannot be confirmed",
+        ),
+      );
+    }
     const consent =
       flags.yes === "true" ||
       (deps.interactive &&
@@ -338,10 +423,12 @@ export async function runGlobalInit(
       const claude = deps.which("claude");
       if (claude !== null) log(say(`running ${claude}`));
       const result = await setUpPlugin(claude, deps.runner);
-      plugin = result.record;
       if (result.state === "installed") {
+        plugin = withEarlierClaim(result.record);
         log(say("installed the Claude Code plugin · restart Claude Code"));
       } else {
+        if (recorded?.method !== "claude-cli")
+          plugin = withEarlierClaim(result.record);
         log(say(`Claude Code plugin not installed: ${result.reason}`));
         for (const step of result.steps) log(`        ${step}`);
       }

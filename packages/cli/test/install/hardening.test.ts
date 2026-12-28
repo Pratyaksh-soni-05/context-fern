@@ -209,6 +209,7 @@ test("a manifest entry that init will not act on stays in the manifest init writ
       addToWindowsPath: async () => {
         throw new Error("not here");
       },
+      hasPersistedPath: async () => undefined, // unknown: the manifest record is trusted, as before
     },
   );
   const after = await readManifest(manifestPath);
@@ -255,6 +256,7 @@ test("a plugin registered with no file installed is still recorded in the manife
     addToWindowsPath: async () => {
       throw new Error("not here");
     },
+    hasPersistedPath: async () => undefined, // unknown: the manifest record is trusted, as before
   };
   await runGlobalInit({ "no-install": "true", yes: "true" }, deps);
   const m = await readManifest(

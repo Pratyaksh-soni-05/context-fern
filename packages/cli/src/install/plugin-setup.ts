@@ -142,6 +142,32 @@ async function marketplaceExists(
   }
 }
 
+/**
+ * true/false from `claude plugin list --json` (the same list `doctor` reads):
+ * is `fern@context-fern` installed in Claude Code right now. undefined when
+ * the list could not be read, so a caller never takes an unreadable answer
+ * for "not installed" or for "installed".
+ */
+export async function pluginInstalled(
+  claudePath: string,
+  run: CommandRunner,
+  id = `${PLUGIN_NAME}@${MARKETPLACE_NAME}`,
+): Promise<boolean | undefined> {
+  const r = await run(claudePath, ["plugin", "list", "--json"]);
+  if (!r.ok) return undefined;
+  try {
+    const list = JSON.parse(r.output.slice(r.output.indexOf("["))) as {
+      id?: unknown;
+    }[];
+    if (!Array.isArray(list)) return undefined;
+    if (list.some((p) => p.id === id)) return true;
+    // Only "not there" when every entry says what it is; an entry we cannot read might be it.
+    return list.every((p) => typeof p?.id === "string") ? false : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 function firstLine(s: string): string {
   return (s.split("\n")[0] ?? "").slice(0, 160);
 }
