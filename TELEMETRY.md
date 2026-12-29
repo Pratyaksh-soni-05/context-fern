@@ -2,7 +2,7 @@
 
 Context Fern has no telemetry. It does not send transcript content, file paths, frond names, briefs or journal entries anywhere, and it has no usage counters, crash reporter or account.
 
-There is also no version check in this release. Context Fern never contacts a server of ours to ask whether a newer version exists; to update, run the install command again.
+There is also no version check in this release. Context Fern never contacts a server of ours to ask whether a newer version exists; to update, follow the Upgrading steps in the README: close Claude Code, run `context-fern uninstall`, then run the new version's `init` the way you installed it.
 
 ## Where your data lives
 
