@@ -8,7 +8,7 @@ No account, no hosted service, no telemetry on your content. Apache-2.0.
 
 ## What it looks like
 
-A demo project (a made-up bakery site), run with Context Fern 0.1.0. Four topics (fronds), 29 turns (leaflets) and three off-topic questions set aside as strays with the `? ` prefix. Estimates are labelled as estimates; Isolate mode is planned, not in this release.
+A demo project (a made-up bakery site), run with Context Fern 0.1.0: four topics (fronds) and 29 turns (leaflets), three of them off-topic questions set aside as strays with the `? ` prefix. Estimates are labelled as estimates; isolate mode is planned, not in this release.
 
 ![Fern view of the demo project: a dark stem with four coloured fronds, dashed orange stray shoots, a legend and four summary tiles](docs/images/ui-fern.png)
 
