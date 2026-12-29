@@ -6,6 +6,18 @@ No account, no hosted service, no telemetry on your content. Apache-2.0.
 
 **Status: released (0.1.0).** This is a first release: routing is manual-first (see [below](#routing-is-manual-first)), and isolate mode is planned and not built.
 
+## What it looks like
+
+A demo project (a made-up bakery site), run with Context Fern 0.1.0. Four topics (fronds), 29 turns (leaflets) and three off-topic questions set aside as strays with the `? ` prefix. Estimates are labelled as estimates; Isolate mode is planned, not in this release.
+
+![Fern view of the demo project: a dark stem with four coloured fronds, dashed orange stray shoots, a legend and four summary tiles](docs/images/ui-fern.png)
+
+![Categories view: one card for each of the four fronds, a strays card, a roots card and a topic-switching heat map](docs/images/ui-categories.png)
+
+![Inspector open on one leaflet of the landing-page frond, showing its prompt, routing and estimated prompt size beside the dimmed fern](docs/images/ui-inspector.png)
+
+![List view: a table of turns with each one's frond, kind, prompt, estimated size and basis](docs/images/ui-list.png)
+
 ## What it does today
 
 - **Keeps a brief per topic.** Each frond has a markdown brief in `.fern/fronds/`. In `suggest` mode, after `/clear` or compaction, the active frond's brief is handed back to the model on the next turn.
